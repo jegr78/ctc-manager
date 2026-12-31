@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -46,16 +47,29 @@ public class DriverSearchService {
 		public Result { similar = List.copyOf(similar); }
 	}
 
+	/** All drivers and team tags, for several searches in one transaction. */
+	public record Directory(List<Driver> drivers, Set<String> tags) {}
+
 	private record Match(Driver driver, int rank, double similarity) {}
 
 	/** The driver with this PSN ID, else at most {@link #LIMIT} drivers with a name that contains or resembles the text, team tags aside. */
 	public Result search(String text) {
+		return search(text, this::directory);
+	}
+
+	public Directory directory() {
+		return new Directory(drivers.findAllWithAliases(), DriverNameComparison.tags(teams.findAll()));
+	}
+
+	/** Like {@link #search(String)}; {@code directory} is only asked without an exact match. */
+	public Result search(String text, Supplier<Directory> directory) {
 		String wanted = text.strip().toLowerCase(Locale.ROOT);
 		var exact = matching.findExactDriver(wanted);
 		if (exact.isPresent()) return new Result(hits(List.of(exact.get())).getFirst(), List.of());
-		var tags = DriverNameComparison.tags(teams.findAll());
+		var known = directory.get();
+		var tags = known.tags();
 		var core = DriverNameComparison.core(wanted, tags);
-		var found = drivers.findAllWithAliases().stream().map(driver -> match(driver, wanted, core, tags))
+		var found = known.drivers().stream().map(driver -> match(driver, wanted, core, tags))
 				.filter(match -> match.rank() < 2 || match.similarity() >= SIMILAR)
 				.sorted(Comparator.comparingInt(Match::rank)
 						.thenComparing(match -> match.rank() < 2 ? 0 : -match.similarity())

@@ -51,6 +51,7 @@ public class SeasonManagementService {
     private final SeasonPhaseRepository seasonPhaseRepository;
     private final InfoGraphicRepository infoGraphicRepository;
     private final TeamSignupRepository teamSignupRepository;
+    private final RosterRequestRepository rosterRequestRepository;
     private final TeamPickChannelBindingRepository pickChannelBindingRepository;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -291,8 +292,8 @@ public class SeasonManagementService {
     }
 
     /**
-     * Deletes a season with its decided signups. Strict pre-check: if the season has open signups or any active phase content
-     * (matchdays, playoffs, or {@code phase_teams} rows), the delete is refused with
+     * Deletes a season with its decided signups and roster requests. Strict pre-check: if the season has open signups,
+     * open roster requests or any active phase content (matchdays, playoffs, or {@code phase_teams} rows), the delete is refused with
      * {@link BusinessRuleException} (mapped to HTTP 409 by
      * {@link org.ctc.admin.controller.GlobalExceptionHandler}).
      */
@@ -304,6 +305,11 @@ public class SeasonManagementService {
         if (open > 0) {
             throw new BusinessRuleException(open == 1 ? "This season has 1 open team signup. Approve or reject it first."
                     : "This season has " + open + " open team signups. Approve or reject them first.");
+        }
+        long openRequests = rosterRequestRepository.countBySeasonIdAndStatus(id, RosterRequestStatus.OPEN);
+        if (openRequests > 0) {
+            throw new BusinessRuleException(openRequests == 1 ? "This season has 1 open roster request. Approve or reject it first."
+                    : "This season has " + openRequests + " open roster requests. Approve or reject them first.");
         }
         if (matchdayRepository.existsByPhaseSeasonId(id)
                 || playoffRepository.existsByPhaseSeasonId(id)

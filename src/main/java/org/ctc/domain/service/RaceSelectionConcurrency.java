@@ -5,10 +5,12 @@ import org.ctc.domain.exception.BusinessRuleException;
 import org.springframework.dao.ConcurrencyFailureException;
 
 public final class RaceSelectionConcurrency {
+    static final String CHANGED = "Selections changed while saving. Reload the race and try again.";
+
     private RaceSelectionConcurrency() {}
 
     public static RuntimeException translate(RuntimeException failure) {
-        return translate(failure, "Selections changed while saving. Reload the race and try again.");
+        return translate(failure, CHANGED);
     }
 
     public static RuntimeException translate(RuntimeException failure, String message) {

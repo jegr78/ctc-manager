@@ -30,6 +30,9 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
+import org.ctc.domain.model.RosterRequest;
+import org.ctc.domain.model.RosterRequestKind;
+import org.ctc.domain.model.RosterRequestStatus;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.SeasonFormat;
@@ -394,7 +397,7 @@ class DataAuditServiceIT {
         // when
         var findings = findings(Category.TEAM_SIGNUPS, "Discord settings");
         // then
-        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("signups channel ID", "cannot be restored"));
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("signups and roster requests channel ID", "cannot be restored"));
     }
 
     @Test
@@ -441,6 +444,59 @@ class DataAuditServiceIT {
 
     @Autowired
     private org.ctc.discord.service.DiscordGlobalConfigService discordConfigs;
+
+    @Test
+    void givenRosterRequestsThatBreakARule_whenAuditing_thenReportThemByIdAndFieldOnly() {
+        // given
+        var driver = testHelper.createDriver("Private_" + id, "Private name");
+        var valid = rosterRequest(RosterRequestKind.RENAME, request -> request.setDriver(driver));
+        var withoutDriver = rosterRequest(RosterRequestKind.REMOVE, request -> request.setPsnId(null));
+        var withoutReason = rosterRequest(RosterRequestKind.ADD, request -> {
+            request.setStatus(RosterRequestStatus.REJECTED);
+            request.setDecidedBy("Private admin");
+            request.setDecidedAt(Instant.parse("2027-01-06T10:00:00Z"));
+        });
+        var decidedWhileOpen = rosterRequest(RosterRequestKind.ADD, request -> request.setReason("Private reason"));
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.ROSTER_REQUESTS);
+        // then
+        assertThat(findings).filteredOn(finding -> finding.subject().contains(valid.toString())).isEmpty();
+        assertThat(findings).filteredOn(finding -> finding.subject().contains(withoutDriver.toString())).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).contains("driver", "cannot be restored"));
+        assertThat(findings).filteredOn(finding -> finding.subject().contains(withoutReason.toString())).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).contains("reason"));
+        assertThat(findings).filteredOn(finding -> finding.subject().contains(decidedWhileOpen.toString())).singleElement()
+                .satisfies(finding -> assertThat(finding.evidence()).contains("open"));
+        assertThat(findings).allSatisfy(finding -> assertThat(finding.subject() + finding.evidence() + finding.correction()).doesNotContain("Private"));
+        assertThat(entityManager.find(RosterRequest.class, withoutReason).getStatus()).as("the audit changes nothing").isEqualTo(RosterRequestStatus.REJECTED);
+    }
+
+    @Test
+    void givenInvalidTeamManagerRole_whenAuditing_thenReportThatBackupsCannotBeRestored() {
+        // given
+        discordConfigs.getOrInitialize().setTeamManagerRoleId("Team Manager");
+        flushAndClear();
+        // when
+        var findings = findings(Category.ROSTER_REQUESTS, "Discord settings");
+        // then
+        assertThat(findings).singleElement().satisfies(finding -> assertThat(finding.evidence()).contains("Team Manager role ID", "cannot be restored"));
+    }
+
+    private UUID rosterRequest(RosterRequestKind kind, Consumer<RosterRequest> change) {
+        var request = new RosterRequest();
+        request.setSeason(season);
+        request.setTeam(alpha);
+        request.setKind(kind);
+        request.setPsnId("Private_New");
+        request.setBatchId(UUID.randomUUID());
+        request.setChannelId("223456789012345678");
+        request.setSubmittedBy("123456789012345678");
+        request.setSubmittedAt(Instant.parse("2027-01-05T10:00:00Z"));
+        change.accept(request);
+        entityManager.persist(request);
+        return request.getId();
+    }
 
     private static void openSignups(Season season, Instant closesAt) {
         season.setSignupOpen(true);

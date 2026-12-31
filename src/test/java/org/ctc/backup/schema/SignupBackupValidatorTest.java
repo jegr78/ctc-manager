@@ -185,6 +185,19 @@ class SignupBackupValidatorTest {
         assertThatThrownBy(() -> validator(version).accept(table, row)).as(name).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void givenAnInvalidOrTooNewChannel_whenValidating_thenTheMessageNamesItLikeTheSettingsPage() {
+        // given
+        var invalid = JSON.createObjectNode().put("signupChannelId", "general");
+        var valid = JSON.createObjectNode().put("signupChannelId", USER_ID);
+
+        // when / then
+        assertThatThrownBy(() -> validator(38).accept("discord_global_config", invalid))
+                .hasMessage("Invalid signups and roster requests channel ID");
+        assertThatThrownBy(() -> validator(37).accept("discord_global_config", valid))
+                .hasMessage("Settings of the signups and roster requests channel require backup schema 38");
+    }
+
     static Stream<Arguments> invalidSettings() {
         String id = UUID.randomUUID().toString();
         return Stream.of(

@@ -30,6 +30,7 @@ import org.ctc.domain.service.LineupSubmissionService;
 import org.ctc.domain.service.LineupTargetService;
 import org.ctc.domain.service.MatchdayGroup;
 import org.ctc.domain.service.PickSessionEpoch;
+import org.ctc.domain.service.RosterRequestService;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MatchdayLineupAdminService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'Europe/Berlin'").withZone(ZoneId.of("Europe/Berlin"));
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneId.of("Europe/Berlin"));
     private final SeasonRepository seasons;
     private final MatchdayRepository matchdays;
     private final RaceRepository races;
@@ -54,6 +56,7 @@ public class MatchdayLineupAdminService {
     private final LineupSubmissionService submissionService;
     private final LineupApplyService applyService;
     private final DriverMatchingService matching;
+    private final RosterRequestService rosterRequests;
     private final PickSessionEpoch epoch;
     private final Environment environment;
 
@@ -115,6 +118,8 @@ public class MatchdayLineupAdminService {
         var conflicts = latest == null ? List.<String>of() : overlaps.conflicts(race, fielded, lineup -> LineupTargetRules.fieldingSide(lineup, race, team))
                 .stream().map(conflict -> conflict.psnId() + " is already in the lineup of " + conflict.otherTeam().getShortName()).toList();
         var warnings = latest == null ? List.<String>of() : overlaps.foreignWarnings(race, team, latest.driverIds());
+        var rejections = latest == null ? List.<String>of() : rosterRequests.rejectedAdditions(race.getMatchday().getSeason(), team, latest).stream()
+                .map(rejected -> rejected.psnId() + ": roster request rejected on " + DATE.format(rejected.decidedAt()) + ": " + rejected.reason()).toList();
         var refusals = new ArrayList<String>();
         var moves = new ArrayList<Move>();
         if (latest != null) checkOrganisations(race, team, latest.driverIds(), proposals, refusals, moves);
@@ -128,7 +133,7 @@ public class MatchdayLineupAdminService {
                 race.getMatchday().getSeason().getLineupSize(), submission == null ? null : submission.getId(),
                 submission == null ? 0 : submission.getVersion(), submission == null ? null : submission.getLatestRevisionNumber(),
                 revisionViews, proposals, !race.getResults().isEmpty(), choices, current,
-                events.isEmpty() ? 0 : events.getFirst().getSequenceNumber(), eventViews, conflicts, warnings, refusals, moves, epoch.managementGeneration(),
+                events.isEmpty() ? 0 : events.getFirst().getSequenceNumber(), eventViews, conflicts, warnings, rejections, refusals, moves, epoch.managementGeneration(),
                 LineupTargetRules.hasBothParticipants(race));
     }
 
@@ -281,5 +286,5 @@ public class MatchdayLineupAdminService {
     public record Detail(Row row, UUID seasonId, UUID matchdayId, int lineupSize, UUID submissionId, long version, Integer latestRevision,
                          List<RevisionView> revisions, List<Proposal> proposals, boolean hasResults, List<LineupChoice> choices,
                          List<UUID> currentDrivers, int windowSequence, List<WindowEventView> windowEvents, List<String> conflicts,
-                         List<String> warnings, List<String> refusals, List<Move> moves, String generation, boolean participantsKnown) { }
+                         List<String> warnings, List<String> rejections, List<String> refusals, List<Move> moves, String generation, boolean participantsKnown) { }
 }

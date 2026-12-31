@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -18,8 +17,6 @@ import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
-import org.ctc.domain.model.Season;
-import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.picks.ManagementPickActor;
 import org.ctc.domain.repository.DriverRepository;
@@ -50,7 +47,6 @@ public class LineupApplyService {
     private final RaceLineupService raceLineups;
     private final LineupOverlapService overlaps;
     private final DriverOrganisationRule organisations;
-    private final DriverTransferService transfers;
     private final RosterService rosters;
     private final PickSessionEpoch epoch;
     private final Clock clock;
@@ -68,9 +64,7 @@ public class LineupApplyService {
                               Map<UUID, UUID> moves, boolean resultsConsent, ManagementPickActor actor) {
         String actorId = LineupSubmissionService.managementActor(actor);
         return writes.executeReadCommitted(() -> {
-            if (actor.generation() != null && !actor.generation().equals(epoch.managementGeneration())) {
-                throw new BusinessRuleException("This management form was reset by a restore or application restart; reload its current version");
-            }
+            epoch.requireCurrent(actor);
             var submission = submissions.findById(submissionId).orElseThrow(() -> new BusinessRuleException("Lineup submission is unavailable"));
             var raceId = submission.getRace().getId();
             locks.lockRace(raceId);
@@ -101,7 +95,7 @@ public class LineupApplyService {
             var applying = new LinkedHashMap<UUID, String>();
             var applied = new ArrayList<Driver>();
             for (var entry : lineup.entries()) {
-                var driver = entry.proposed() ? resolve(entry.psnId(), entry.displayName(), links, team)
+                var driver = entry.proposed() ? resolve(entry.psnId(), entry.displayName(), links)
                         : drivers.findById(entry.driverId()).orElseThrow(() -> new BusinessRuleException(entry.psnId() + " no longer exists; correct the lineup first"));
                 var earlier = applying.putIfAbsent(driver.getId(), entry.psnId());
                 if (earlier != null) throw new BusinessRuleException(earlier + " and " + entry.psnId() + " are the same driver; link each proposal to a driver outside this lineup");
@@ -121,7 +115,9 @@ public class LineupApplyService {
             }
             raceLineups.saveLineup(raceId, roster, guests);
             // The stored rows come first, so this race no longer counts for the team a driver leaves.
-            for (var driver : applied) register(race.getMatchday().getSeason(), driver, team, moves).ifPresent(messages::add);
+            for (var driver : applied) {
+                rosters.register(race.getMatchday().getSeason(), driver, team, moves.get(driver.getId())).ifPresent(messages::add);
+            }
             messages.addAll(overlaps.foreignWarnings(race, team, applying.keySet()));
             submission.apply(revisionNumber, clock.instant(), actorId);
             submissions.save(submission);
@@ -150,40 +146,11 @@ public class LineupApplyService {
                 .filter(registration -> registration.getTeam().getId().equals(row.getTeam().getId())).isEmpty();
     }
 
-    private Driver resolve(String psnId, String displayName, Map<String, UUID> links, Team team) {
+    private Driver resolve(String psnId, String displayName, Map<String, UUID> links) {
         var linked = links.get(psnId.toLowerCase(Locale.ROOT));
         if (linked != null) {
             return drivers.findById(linked).orElseThrow(() -> new BusinessRuleException("The linked driver for " + psnId + " no longer exists"));
         }
-        if (drivers.findByPsnIdIgnoreCase(psnId).isPresent()) {
-            throw new BusinessRuleException(psnId + " already exists; link the existing driver instead of creating one");
-        }
-        var created = drivers.save(new Driver(psnId, displayName == null ? psnId : displayName));
-        log.info("Created driver {} from a lineup submission for team {}", created.getId(), team.getId());
-        return created;
-    }
-
-    /**
-     * Registers the driver for the main team unless he belongs to the organisation already, and brings him back into its
-     * roster; returns a note on a move or a return.
-     */
-    private Optional<String> register(Season season, Driver driver, Team team, Map<UUID, UUID> moves) {
-        var main = team.getParentOrSelf();
-        var registration = seasonDrivers.findBySeasonIdAndDriverId(season.getId(), driver.getId()).orElse(null);
-        if (registration == null) {
-            organisations.requireInAdmin(season, driver, main, null);
-            seasonDrivers.save(new SeasonDriver(season, driver, main));
-            log.info("Registered driver {} for team {} in season {}", driver.getId(), main.getId(), season.getId());
-            return Optional.empty();
-        }
-        entityManager.refresh(registration);
-        var previous = registration.getTeam();
-        if (organisations.sameEntrant(season, previous, team)) {
-            if (registration.isInRoster()) return Optional.empty();
-            rosters.bringBack(registration);
-            return Optional.of(driver.getPsnId() + " is in the roster again");
-        }
-        transfers.transfer(registration, main, previous.getId().equals(moves.get(driver.getId())));
-        return Optional.of(driver.getPsnId() + " moved from " + previous.getShortName() + " to " + main.getShortName());
+        return rosters.createDriver(psnId, displayName);
     }
 }

@@ -77,8 +77,8 @@ public final class SignupBackupValidator {
 
     private void channel(JsonNode row) {
         if (!row.hasNonNull("signupChannelId")) return;
-        if (isOlder()) throw requiresSchema("Settings of the signups channel");
-        if (!SignupText.isDiscordId(text(row, "signupChannelId"))) throw new IllegalArgumentException("Invalid signups channel ID");
+        if (isOlder()) throw requiresSchema("Settings of the signups and roster requests channel");
+        if (!SignupText.isDiscordId(text(row, "signupChannelId"))) throw new IllegalArgumentException("Invalid signups and roster requests channel ID");
     }
 
     private void seasonTeam(JsonNode row) {

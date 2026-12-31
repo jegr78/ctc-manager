@@ -208,4 +208,25 @@ class PrivatePicksAdminServiceTest {
                 .hasMessage("The incidents command could not be registered. Retry when Discord is available.");
         verify(discord).registerIncidentsGuildCommand("900", "100");
     }
+
+    @Test
+    void givenConfiguredBot_whenRegisteringRoster_thenUpsertOnlyRosterInConfiguredGuild() throws Exception {
+        // when
+        service.registerRosterCommand();
+
+        // then
+        verify(discord).fetchBotUser();
+        verify(discord).registerRosterGuildCommand("900", "100");
+        verifyNoMoreInteractions(discord);
+    }
+
+    @Test
+    void givenDiscordFailure_whenRegisteringRoster_thenReportItWithoutRemoteDetail() throws Exception {
+        // given
+        org.mockito.Mockito.doThrow(new RuntimeException("remote detail")).when(discord).registerRosterGuildCommand("900", "100");
+
+        // when / then
+        assertThatThrownBy(service::registerRosterCommand).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The roster command could not be registered. Retry when Discord is available.");
+    }
 }

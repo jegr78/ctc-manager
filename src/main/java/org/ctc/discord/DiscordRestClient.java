@@ -70,6 +70,13 @@ public class DiscordRestClient {
                 .retrieve().toBodilessEntity());
     }
 
+    public void registerRosterGuildCommand(String applicationId, String guildId) throws DiscordApiException {
+        execute(() -> bot.post().uri("/applications/{applicationId}/guilds/{guildId}/commands", applicationId, guildId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("type", 1, "name", "roster", "description", "Manage the drivers of your team"))
+                .retrieve().toBodilessEntity());
+    }
+
     public void registerIncidentsGuildCommand(String applicationId, String guildId) throws DiscordApiException {
         execute(() -> bot.post().uri("/applications/{applicationId}/guilds/{guildId}/commands", applicationId, guildId)
                 .contentType(MediaType.APPLICATION_JSON)

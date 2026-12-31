@@ -13,10 +13,10 @@ import org.ctc.domain.model.*;
 import org.ctc.domain.picks.PickTeamView;
 import org.ctc.domain.picks.SubmissionReceipt;
 
-final class PickInteractionViews {
+public final class PickInteractionViews {
     private PickInteractionViews() { }
 
-    static String escape(String value) {
+    public static String escape(String value) {
         if (value == null) return "None";
         return value.replace("\\", "\\\\").replace("@", "@\u200b").replace("*", "\\*").replace("_", "\\_")
                 .replace("`", "\\`").replace("~", "\\~").replace("|", "\\|").replace("[", "\\[").replace("]", "\\]")

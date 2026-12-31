@@ -67,6 +67,9 @@ public class DiscordConfigForm {
     @Pattern(regexp = DiscordSnowflake.PATTERN, message = DiscordSnowflake.MESSAGE)
     private String signupChannelId = "";
 
+    @Pattern(regexp = DiscordSnowflake.PATTERN, message = DiscordSnowflake.MESSAGE)
+    private String teamManagerRoleId = "";
+
 	/** Channel for a new webhook, used for that one request and never saved. */
 	private String announcementChannelId = "";
 

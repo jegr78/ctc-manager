@@ -3231,3 +3231,31 @@ table.race-summary-table { min-width: 1040px; }
 }
 
 .badge-active, .badge-inactive { white-space: nowrap; }
+
+.roster-request-list { list-style: none; margin: 0; padding: 0; }
+.roster-request { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.roster-request-facts p { margin: 0 0 6px; }
+.roster-requests .pick-check-option { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.roster-requests .pick-check-option input { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; accent-color: var(--accent); }
+.roster-request form > .form-group { margin-bottom: 12px; }
+.roster-request .form-group select, .roster-request .form-group input { width: 100%; min-height: 44px; }
+.roster-requests .field-error { margin: 0 0 12px; color: #ffaaaa; font-size: 14px; }
+.roster-requests .entity-editor-actions { position: static; margin-bottom: 24px; }
+.roster-request form > .pick-check-option { margin-bottom: 12px; }
+.admin-list.roster-requests table { min-width: 860px; }
+.roster-requests th, .roster-requests td { overflow-wrap: normal; word-break: normal; }
+.admin-list.roster-requests table th:last-child { width: 240px; }
+@media (max-width: 640px) {
+    .roster-request { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+    .admin-list.roster-requests .roster-decided { min-width: 0; }
+    .roster-decided, .roster-decided tbody { display: block; }
+    .roster-decided thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #decided-requests { scroll-margin-top: 72px; }
+    .roster-decided tr { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .roster-decided tbody td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+    .roster-decided td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-dim); }
+    .roster-decided td:first-child, .roster-decided td:last-child { grid-column: span 2; }
+}

@@ -166,7 +166,8 @@ class DiscordConfigControllerIT {
 		// then
 		assertThat(configRepo.findFirstByOrderByIdAsc().getSignupChannelId()).isEqualTo("123456789012345678");
 		var page = org.jsoup.Jsoup.parse(mockMvc.perform(MockMvcRequestBuilders.get("/admin/discord-config")).andReturn().getResponse().getContentAsString());
-		assertThat(page.select("label[for=signupChannelId]").text()).isEqualTo("Signups channel ID");
+		assertThat(page.select("label[for=signupChannelId]").text()).isEqualTo("Signups and roster requests channel ID");
+		assertThat(page.select("#signupChannelId-hint").text()).contains("team signups", "roster requests");
 		assertThat(page.select("#signupChannelId").val()).isEqualTo("123456789012345678");
 
 		// when
@@ -183,8 +184,38 @@ class DiscordConfigControllerIT {
 		assertThat(configRepo.findFirstByOrderByIdAsc().getSignupChannelId()).isNull();
 	}
 
+	@Test
+	void givenTeamManagerRole_whenSavingChangingAndClearingIt_thenOnlyAnIdIsStoredAndShown() throws Exception {
+		// when
+		saveSetting("teamManagerRoleId", "123456789012345678").andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(configRepo.findFirstByOrderByIdAsc().getTeamManagerRoleId()).isEqualTo("123456789012345678");
+		var page = org.jsoup.Jsoup.parse(mockMvc.perform(MockMvcRequestBuilders.get("/admin/discord-config")).andReturn().getResponse().getContentAsString());
+		assertThat(page.select("label[for=teamManagerRoleId]").text()).isEqualTo("Team Manager role ID");
+		assertThat(page.select("#teamManagerRoleId").val()).isEqualTo("123456789012345678");
+		assertThat(page.select("#teamManagerRoleId-hint").text()).contains("besides their team role", "/roster");
+
+		// when
+		var refused = saveSetting("teamManagerRoleId", "Team Manager").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+		// then
+		assertThat(org.jsoup.Jsoup.parse(refused).select("#teamManagerRoleId-error").text()).contains("Must be a Discord snowflake");
+		assertThat(configRepo.findFirstByOrderByIdAsc().getTeamManagerRoleId()).isEqualTo("123456789012345678");
+
+		// when
+		saveSetting("teamManagerRoleId", "").andExpect(status().is3xxRedirection());
+
+		// then
+		assertThat(configRepo.findFirstByOrderByIdAsc().getTeamManagerRoleId()).isNull();
+	}
+
 	private org.springframework.test.web.servlet.ResultActions saveSignupChannel(String channelId) throws Exception {
+		return saveSetting("signupChannelId", channelId);
+	}
+
+	private org.springframework.test.web.servlet.ResultActions saveSetting(String field, String value) throws Exception {
 		return mockMvc.perform(MockMvcRequestBuilders.post("/admin/discord-config/save").with(csrf())
-				.param("vsEmojiName", "CTC").param("signupChannelId", channelId));
+				.param("vsEmojiName", "CTC").param(field, value));
 	}
 }

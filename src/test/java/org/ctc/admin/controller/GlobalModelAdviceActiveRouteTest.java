@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.ctc.admin.service.RosterRequestAdminService;
 import org.ctc.domain.service.TeamSignupDecisionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,7 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class GlobalModelAdviceActiveRouteTest {
 
 	private final TeamSignupDecisionService signups = mock(TeamSignupDecisionService.class);
-	private final GlobalModelAdvice advice = new GlobalModelAdvice(signups);
+	private final RosterRequestAdminService rosterRequests = mock(RosterRequestAdminService.class);
+	private final GlobalModelAdvice advice = new GlobalModelAdvice(signups, rosterRequests);
 
 	@ParameterizedTest
 	@CsvSource({
@@ -38,6 +40,8 @@ class GlobalModelAdviceActiveRouteTest {
 			"/admin/playoff-matchups/abc,playoffs",
 			"/admin/signups,signups",
 			"/admin/signups/abc-def,signups",
+			"/admin/roster-requests,roster-requests",
+			"/admin/roster-requests/abc/approve,roster-requests",
 			"/admin/teams,teams",
 			"/admin/teams/abc-def,teams",
 			"/admin/drivers,drivers",
@@ -110,11 +114,27 @@ class GlobalModelAdviceActiveRouteTest {
 		verify(signups, times(1)).openCount();
 	}
 
+	@Test
+	void givenAdminPage_whenItShowsTheOpenRosterRequests_thenTheyAreCountedOnceAndNotBefore() {
+		// given
+		when(rosterRequests.openCount()).thenReturn(2L);
+
+		// when
+		var count = advice.openRosterRequests(requestWith("/admin/teams"));
+
+		// then
+		verifyNoInteractions(rosterRequests);
+		assertThat(count.getValue()).isEqualTo(2L);
+		assertThat(count.getValue()).isEqualTo(2L);
+		verify(rosterRequests, times(1)).openCount();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"/", "/live/token", "/signup/state", "/error", "/admin/access-denied"})
-	void givenPublicOrErrorPage_whenPreparingTheModel_thenThereIsNoCountOfSignups(String uri) {
+	void givenPublicOrErrorPage_whenPreparingTheModel_thenThereIsNoCountOfSignupsOrRosterRequests(String uri) {
 		// when / then
 		assertThat(advice.openSignups(requestWith(uri))).isNull();
+		assertThat(advice.openRosterRequests(requestWith(uri))).isNull();
 	}
 
 	private static HttpServletRequest requestWith(String uri) {

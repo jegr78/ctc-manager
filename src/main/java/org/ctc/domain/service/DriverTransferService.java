@@ -82,8 +82,8 @@ public class DriverTransferService {
     }
 
     /**
-     * Why {@link #transfer} would refuse even a confirmed move, for callers that go on without it. Call it under the
-     * season lock; it refreshes the registration.
+     * Why {@link #transfer} would refuse even a confirmed move. It refreshes the registration; a caller that writes
+     * afterwards holds the season lock.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> refusal(SeasonDriver registration, Team team) {
@@ -122,13 +122,16 @@ public class DriverTransferService {
     }
 
     /** Locks the season, then its races. */
-    Season lockSeason(UUID seasonId) {
+    Season lockSeason(UUID seasonId) { return lockSeason(seasonId, RaceSelectionConcurrency.CHANGED); }
+
+    /** Like {@link #lockSeason(UUID)}; a lock conflict is refused with the text {@code conflict}. */
+    Season lockSeason(UUID seasonId, String conflict) {
         try {
             var season = seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
             races.findBySeasonForSelectionUpdate(seasonId);
             return season;
         } catch (RuntimeException failure) {
-            throw RaceSelectionConcurrency.translate(failure);
+            throw RaceSelectionConcurrency.translate(failure, conflict);
         }
     }
 

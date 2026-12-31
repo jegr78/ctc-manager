@@ -80,7 +80,7 @@ public class TestHelper {
 				info_graphics_webhook_url = DEFAULT, vs_emoji_name = DEFAULT, bot_application_id = DEFAULT,
 				current_match_category_id = DEFAULT, matchday_pairings_template = ?,
 				stewards_channel_id = DEFAULT, incident_staff_role_ids = DEFAULT, stewards_forum_tag_ids = DEFAULT,
-				signup_channel_id = DEFAULT
+				signup_channel_id = DEFAULT, team_manager_role_id = DEFAULT
 				""", DiscordPostService.DEFAULT_MATCHDAY_PAIRINGS_TEMPLATE);
 	}
 

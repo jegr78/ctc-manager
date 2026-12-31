@@ -42,7 +42,7 @@ Teams sign up on the page `signup.html` of the public website, which sends the f
 5. **Website.** Generate the site and read its warnings: a missing or unusable address is named there. The private preview shows the page with "Signups are currently unavailable", because it blocks connections. Approve and publish the snapshot as in [pages.md](pages.md). A publication always covers the whole website: if none has been published yet, this first one makes every page public, so review all of it. The published page then says "Signups are closed."
 6. **Season.** Edit the season, tick "Open for team signups" and set a closing time if you want one. Only one season can be open. The page shows the form at once, without another publication. Send a test signup from outside the tailnet, find it under "Signups", then reject and delete it.
 
-New signups are announced on Discord when a signups channel is set in the Discord settings and the bot is connected.
+New signups are announced on Discord when the signups and roster requests channel is set in the Discord settings and the bot is connected.
 
 ### Closing them quickly
 

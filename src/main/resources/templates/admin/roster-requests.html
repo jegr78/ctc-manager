@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Roster requests', ~{::section})}">
+<body>
+<section class="admin-list roster-requests">
+    <div class="toolbar"><h1>Roster requests</h1></div>
+    <p class="admin-list-intro text-dim">Changes that team managers sent with /roster. Nothing changes until you approve it.</p>
+    <form th:action="@{/admin/roster-requests}" method="get" class="inline-form signup-season-filter">
+        <div class="form-group form-group--inline">
+            <label for="seasonId">Season</label>
+            <select id="seasonId" name="seasonId">
+                <option value="">All seasons</option>
+                <option th:each="season : ${seasons}" th:value="${season.id}" th:text="${season.displayLabel}" th:selected="${season.id == page.filter.seasonId}"></option>
+            </select>
+        </div>
+        <div class="form-group form-group--inline">
+            <label for="status">Decided: status</label>
+            <select id="status" name="status">
+                <option value="">All</option>
+                <option th:each="status : ${page.statuses}" th:value="${status.value}" th:text="${status.label}" th:selected="${status.value == page.filter.status}"></option>
+            </select>
+        </div>
+        <div class="form-group form-group--inline">
+            <label for="teamId">Decided: team</label>
+            <select id="teamId" name="teamId">
+                <option value="">All teams</option>
+                <option th:each="team : ${page.teams}" th:value="${team.id}" th:text="${team.label}" th:selected="${team.id == page.filter.teamId}"></option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary">Show</button>
+    </form>
+
+    <h2 th:text="|Open (${page.openCount()})|">Open (1)</h2>
+    <p th:if="${page.groups.isEmpty()}" class="empty-state empty-state--compact">None.</p>
+    <div th:each="group : ${page.groups}" class="card admin-list-card roster-request-group">
+        <h3 th:text="${group.title}">Team</h3>
+        <ul class="roster-request-list">
+            <li th:each="item : ${group.items}" class="roster-request" th:id="|request-${item.id}|">
+                <div class="roster-request-facts">
+                    <label th:if="${item.collective()}" class="pick-check-option"><input type="checkbox" name="selected" form="approve-selected" th:value="${item.shown()}"><strong th:text="${item.title}"></strong></label>
+                    <p th:unless="${item.collective()}"><strong th:text="${item.title}"></strong></p>
+                    <p th:if="${item.displayName != null}" th:text="|Display name: ${item.displayName}|"></p>
+                    <p th:text="${item.now.text}"></p>
+                    <p class="text-dim">Sent <span th:data-utc-time="${item.sentAt}" th:text="${#temporals.format(item.sentAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span> by team member <span th:text="${item.sentBy}"></span></p>
+                </div>
+                <form method="post" th:action="@{/admin/roster-requests/{id}/{decision}(id=${item.id},decision=${item.done() ? 'close' : 'approve'})}">
+                    <!--/* Enter presses the first submit button, and a decision is final. */-->
+                    <button type="submit" disabled hidden></button>
+                    <input type="hidden" th:each="field : ${page.filter.parameters()}" th:name="${field.key}" th:value="${field.value}">
+                    <input type="hidden" name="generation" th:value="${page.generation}">
+                    <input type="hidden" name="token" th:value="${item.now.token}">
+                    <p th:if="${item.refusal != null}" class="field-error" role="alert" th:text="${item.refusal}"></p>
+                    <div th:if="${item.newDriver()}" class="form-group">
+                        <label th:for="|choice-${item.id}|">Driver</label>
+                        <select th:id="|choice-${item.id}|" name="choice" th:required="${item.choiceRequired()}" th:aria-describedby="|choice-hint-${item.id}|">
+                            <option th:if="${item.choiceRequired()}" value="">Choose a driver</option>
+                            <optgroup th:unless="${item.similar.isEmpty()}" label="Similar names">
+                                <option th:each="driver : ${item.similar}" th:value="${driver.value}" th:text="${driver.label}" th:selected="${driver.value == item.form.choice}"></option>
+                            </optgroup>
+                            <option value="create" th:selected="${item.form.choice == 'create'}">Create new driver</option>
+                            <optgroup label="Existing drivers">
+                                <option th:each="driver : ${item.others}" th:value="${driver.value}" th:text="${driver.label}" th:selected="${driver.value == item.form.choice}"></option>
+                            </optgroup>
+                        </select>
+                        <small th:id="|choice-hint-${item.id}|" class="form-hint">A link cannot be taken back. After a wrong one the request can only be rejected.</small>
+                    </div>
+                    <label th:if="${item.move()}" class="pick-check-option" th:for="|move-${item.id}|"><input type="checkbox" th:id="|move-${item.id}|" name="movedFrom" th:value="${item.now.from}" required><span th:text="|${item.now.text}. Both teams agreed|"></span></label>
+                    <div th:unless="${item.done()}" class="form-group">
+                        <label th:for="|reason-${item.id}|">Reason for a rejection</label>
+                        <input type="text" th:id="|reason-${item.id}|" name="reason" th:value="${item.form.reason}" maxlength="300" autocomplete="off" placeholder="The team reads it">
+                    </div>
+                    <div class="actions">
+                        <button th:if="${item.approvable()}" type="submit" class="btn btn-primary btn-sm" th:aria-label="|Approve: ${item.title}|">Approve</button>
+                        <button th:unless="${item.done()}" type="submit" class="btn btn-danger btn-sm" formnovalidate th:formaction="@{/admin/roster-requests/{id}/reject(id=${item.id})}" th:aria-label="|Reject: ${item.title}|">Reject</button>
+                        <button th:if="${item.done()}" type="submit" class="btn btn-secondary btn-sm" th:aria-label="|Close: ${item.title}|">Close</button>
+                    </div>
+                </form>
+            </li>
+        </ul>
+    </div>
+    <form th:if="${page.selectable()}" id="approve-selected" th:action="@{/admin/roster-requests/approve-selected}" method="post" class="entity-editor-actions">
+        <input type="hidden" th:each="field : ${page.filter.parameters()}" th:name="${field.key}" th:value="${field.value}">
+        <input type="hidden" name="generation" th:value="${page.generation}">
+        <span class="text-dim">Approves every ticked request on its own and creates new drivers. The others stay open.</span>
+        <button type="submit" class="btn btn-primary">Approve selected</button>
+    </form>
+
+    <div class="card admin-list-card">
+        <h2 id="decided-requests" th:text="|Decided (${page.decided.totalElements})|">Decided (1)</h2>
+        <p th:if="${page.decided.isEmpty()}" class="empty-state empty-state--compact">None.</p>
+        <div th:unless="${page.decided.isEmpty()}" class="table-scroll" role="region" aria-labelledby="decided-requests" tabindex="0">
+            <table class="roster-decided">
+                <thead><tr><th scope="col">Request</th><th scope="col">Team</th><th th:if="${page.filter.seasonId == null}" scope="col">Season</th><th scope="col">Status</th><th scope="col">Decided by</th><th scope="col">Decided</th><th scope="col">Reason</th></tr></thead>
+                <tbody>
+                    <tr th:each="request : ${page.decided}" data-testid="decided-request">
+                        <td data-label="Request" th:text="${request.title}"></td>
+                        <td data-label="Team" th:text="${request.team}"></td>
+                        <td th:if="${page.filter.seasonId == null}" data-label="Season" th:text="${request.season}"></td>
+                        <td data-label="Status" th:text="${request.status}"></td>
+                        <td data-label="Decided by" th:text="${request.decidedBy}"></td>
+                        <td data-label="Decided" th:data-utc-time="${request.decidedAt}" th:text="${#temporals.format(request.decidedAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></td>
+                        <td data-label="Reason" th:text="${request.reason ?: '-'}"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:if="${page.decided.totalPages > 1}" class="pagination pagination-bar" role="navigation" aria-label="Decided requests pagination">
+            <span class="text-dim" th:text="|${page.decided.totalElements} requests — Page ${page.decided.number + 1} of ${page.decided.totalPages}|"></span>
+            <div class="actions">
+                <a th:unless="${page.decided.first}" class="btn btn-secondary btn-sm" th:href="@{${page.previousPage()}}">Previous</a>
+                <a th:unless="${page.decided.last}" class="btn btn-secondary btn-sm" th:href="@{${page.nextPage()}}">Next</a>
+            </div>
+        </div>
+    </div>
+</section>
+</body>
+</html>

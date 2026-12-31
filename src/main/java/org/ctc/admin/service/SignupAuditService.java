@@ -82,7 +82,7 @@ public class SignupAuditService {
     private void auditChannel(List<DataAuditFinding> findings) {
         for (var config : discordConfigs.findAll()) {
             if (config.getSignupChannelId() != null && !SignupText.isDiscordId(config.getSignupChannelId())) {
-                findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "Discord settings", "The signups channel ID is invalid." + BLOCKS_RESTORE,
+                findings.add(new DataAuditFinding(TEAM_SIGNUPS, AMBIGUOUS, "Discord settings", "The signups and roster requests channel ID is invalid." + BLOCKS_RESTORE,
                         "Enter the ID of the channel in the Discord settings, or leave the field empty"));
             }
         }

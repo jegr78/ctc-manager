@@ -38,9 +38,10 @@ class Problem(Exception):
 def discord_message(reply):
     message = reply or {}
     components = []
-    if message.get("buttons"):
+    buttons = message.get("buttons") or []
+    for row in sorted({b.get("row", 0) for b in buttons}):
         components.append({"type": 1, "components": [{"type": 2, "custom_id": b["id"], "label": b["label"]}
-                                                     for b in message["buttons"]]})
+                                                     for b in buttons if b.get("row", 0) == row]})
     selection = message.get("selection")
     if selection:
         components.append({"type": 1, "components": [{

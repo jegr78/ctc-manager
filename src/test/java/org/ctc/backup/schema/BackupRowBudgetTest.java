@@ -110,6 +110,24 @@ class BackupRowBudgetTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
     }
 
+    @Test
+    void givenMoreThan100000RosterRequests_whenReading_thenCountOnePerRowAndRejectBeforeUnboundedRetention() {
+        // given
+        var validator = new RosterRequestBackupValidator(BackupSchema.ROSTER_REQUESTS_VERSION);
+        for (String table : new String[] {"seasons", "teams", "drivers"}) validator.accept(table, json.createObjectNode().put("id", home));
+        for (int i = 0; i < 99_997; i++) validator.accept("roster_requests", rosterRequest(i));
+        // when / then
+        assertThatThrownBy(() -> validator.accept("roster_requests", rosterRequest(99_997)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("budget");
+    }
+
+    private ObjectNode rosterRequest(int number) {
+        return timed(row(number)).put("season", home).put("team", home).put("driver", home).put("kind", "RENAME").put("psnId", "P".repeat(16))
+                .put("displayName", "N".repeat(64)).put("batchId", new UUID(2, number / 20).toString()).put("position", number % 20)
+                .put("channelId", "123456789012345678").put("submittedBy", "123456789012345678").put("submittedAt", "2027-01-05T10:00:00Z")
+                .put("status", "REJECTED").put("decidedBy", "A".repeat(128)).put("decidedAt", "2027-01-06T10:00:00Z").put("reason", "R".repeat(300));
+    }
+
     private ObjectNode link(int number) {
         return timed(row(number)).put("name", "Test").put("url", "https://example.test/" + number).put("sortIndex", number);
     }

@@ -34,6 +34,17 @@ class PickGatewayConfigurationTest {
     }
 
     @Test
+    void givenConfiguredDispatcher_whenRosterArrives_thenRouteToRosterHandlerOnly() {
+        // given
+        var routing = routing(true, false);
+        // when
+        routing.dispatch(PickGatewayInteraction.Kind.COMMAND, "roster");
+        // then
+        org.mockito.Mockito.verify(routing.rosters).onInteraction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verifyNoInteractions(routing.picks, routing.incidents, routing.lineups, routing.stats);
+    }
+
+    @Test
     void givenOnlyStatsEnabled_whenCommandsArrive_thenRouteStatsAndKeepPicksAndIncidentsInactive() {
         // given
         var routing = routing(false, true);
@@ -41,9 +52,11 @@ class PickGatewayConfigurationTest {
         var stats = routing.dispatch(PickGatewayInteraction.Kind.COMMAND, "stats");
         var picks = routing.dispatch(PickGatewayInteraction.Kind.COMMAND, "picks");
         var incidents = routing.dispatch(PickGatewayInteraction.Kind.COMMAND, "incidents");
+        var roster = routing.dispatch(PickGatewayInteraction.Kind.COMMAND, "roster");
         // then
         org.mockito.Mockito.verify(routing.stats).onInteraction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        org.mockito.Mockito.verifyNoInteractions(routing.picks, routing.incidents, routing.lineups);
+        org.mockito.Mockito.verifyNoInteractions(routing.picks, routing.incidents, routing.lineups, routing.rosters);
+        org.mockito.Mockito.verify(roster).replyPrivate("Rosters are unavailable. Try again later.");
         org.mockito.Mockito.verify(picks).replyPrivate("Picks are unavailable. Try again later.");
         org.mockito.Mockito.verify(incidents).replyPrivate("Incident reporting is unavailable. Try again later.");
         org.mockito.Mockito.verifyNoInteractions(stats);
@@ -99,7 +112,7 @@ class PickGatewayConfigurationTest {
         stats.setEnabled(statsEnabled);
         var routing = new Routing(org.mockito.Mockito.mock(PickInteractionHandler.class), org.mockito.Mockito.mock(org.ctc.discord.incidents.IncidentInteractionHandler.class),
                 org.mockito.Mockito.mock(LineupInteractionHandler.class), org.mockito.Mockito.mock(StatsInteractionHandler.class));
-        routing.dispatcher = new PickGatewayConfiguration().pickGatewayDispatcher(settings, stats, routing.picks, routing.incidents, routing.lineups, routing.stats,
+        routing.dispatcher = new PickGatewayConfiguration().pickGatewayDispatcher(settings, stats, routing.picks, routing.incidents, routing.lineups, routing.rosters, routing.stats,
                 new org.ctc.backup.lock.ImportLockService(java.time.Duration.ofSeconds(1)), Clock.fixed(PickGatewayReplyTest.NOW, ZoneOffset.UTC), new PickSessionEpoch(),
                 new PublicWorkBudget(settings));
         routing.dispatcher.start();
@@ -110,6 +123,7 @@ class PickGatewayConfigurationTest {
         final PickInteractionHandler picks;
         final org.ctc.discord.incidents.IncidentInteractionHandler incidents;
         final LineupInteractionHandler lineups;
+        final RosterInteractionHandler rosters = org.mockito.Mockito.mock(RosterInteractionHandler.class);
         final StatsInteractionHandler stats;
         PickGatewayDispatcher dispatcher;
         Routing(PickInteractionHandler picks, org.ctc.discord.incidents.IncidentInteractionHandler incidents, LineupInteractionHandler lineups, StatsInteractionHandler stats) {

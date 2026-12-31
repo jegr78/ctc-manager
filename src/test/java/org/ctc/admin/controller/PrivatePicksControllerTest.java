@@ -141,4 +141,19 @@ class PrivatePicksControllerTest {
         assertThat(success.getFlashAttributes().get("successMessage")).isEqualTo("Incidents command registered for the configured server.");
         assertThat(failure.getFlashAttributes().get("errorMessage")).isEqualTo("The incidents command could not be registered.");
     }
+
+    @Test
+    void whenRegisteringRoster_thenReportSuccessAndFailure() {
+        // given
+        var success = new RedirectAttributesModelMap(); var failure = new RedirectAttributesModelMap();
+
+        // when
+        controller.registerRoster(success);
+        doThrow(new BusinessRuleException("The roster command could not be registered.")).when(service).registerRosterCommand();
+        controller.registerRoster(failure);
+
+        // then
+        assertThat(success.getFlashAttributes().get("successMessage")).isEqualTo("Roster command registered for the configured server.");
+        assertThat(failure.getFlashAttributes().get("errorMessage")).isEqualTo("The roster command could not be registered.");
+    }
 }

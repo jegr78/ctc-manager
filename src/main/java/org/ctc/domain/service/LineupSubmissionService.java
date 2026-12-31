@@ -89,7 +89,7 @@ public class LineupSubmissionService {
             var race = lock(raceId);
             var replay = replay(requestId, raceId, teamId, actorId);
             if (replay != null) return replay;
-            requireGeneration(actor);
+            epoch.requireCurrent(actor);
             var team = PickAccessService.participant(race, teamId);
             if (!LineupTargetRules.isOpenTarget(race, team) && submissions.findByRaceIdAndTeamId(raceId, teamId).isEmpty()) {
                 throw new BusinessRuleException("This race no longer accepts lineups");
@@ -104,7 +104,7 @@ public class LineupSubmissionService {
         String why = reason(reason);
         if (kind == null) throw new BusinessRuleException("Choose whether to open or close lineups");
         writes.executeReadCommitted(() -> {
-            requireGeneration(actor);
+            epoch.requireCurrent(actor);
             var race = lock(raceId);
             if (!LineupTargetRules.hasBothParticipants(race)) {
                 throw new BusinessRuleException("This race still waits for a team; decide the lineup window once both teams are known");
@@ -181,12 +181,6 @@ public class LineupSubmissionService {
         var race = races.findById(raceId).orElseThrow(LineupSubmissionService::unavailable);
         entityManager.refresh(race.getMatchday(), LockModeType.PESSIMISTIC_WRITE);
         return race;
-    }
-
-    private void requireGeneration(ManagementPickActor actor) {
-        if (actor.generation() != null && !actor.generation().equals(epoch.managementGeneration())) {
-            throw new BusinessRuleException("This management form was reset by a restore or application restart; reload its current version");
-        }
     }
 
     private static LineupReceipt receipt(LineupSubmissionRevision revision, List<String> warnings) {

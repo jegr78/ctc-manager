@@ -56,7 +56,8 @@ class PickGatewayDispatcherTest {
     @ParameterizedTest
     @CsvSource({"picks, Picks are unavailable in this channel.",
             "incidents, Incident reporting is unavailable in this channel.",
-            "lineup, Lineups are unavailable in this channel."})
+            "lineup, Lineups are unavailable in this channel.",
+            "roster, Rosters are unavailable in this channel."})
     void givenDirectMessage_whenDispatching_thenDenyPrivatelyWithoutCallingFeature(String command, String wording) {
         // given
         dispatcher.start();
@@ -68,7 +69,7 @@ class PickGatewayDispatcherTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMMAND, picks", "COMMAND, incidents", "COMMAND, lineup", "COMMAND, stats", "AUTOCOMPLETE, stats",
+    @CsvSource({"COMMAND, picks", "COMMAND, incidents", "COMMAND, lineup", "COMMAND, roster", "COMMAND, stats", "AUTOCOMPLETE, stats",
             "BUTTON, ctc-picks:opaque:nonce", "SELECT, ctc-lineup:opaque:nonce", "MODAL, ctc-incidents:opaque:nonce"})
     void givenInteractionFromAnotherServer_whenDispatching_thenLeaveItToTheInstallationOfThatServer(
             PickGatewayInteraction.Kind kind, String action) {
@@ -235,10 +236,13 @@ class PickGatewayDispatcherTest {
     }
 
     @Test
-    void whenClassifyingActions_thenRouteEachCommandAndReuseOnlyPicksAndLineupMessages() {
+    void whenClassifyingActions_thenRouteEachCommandAndReuseOnlyPicksLineupAndRosterMessages() {
         // when / then
         assertThat(PickGatewayDispatcher.command("lineup")).isEqualTo("lineup");
         assertThat(PickGatewayDispatcher.command("ctc-lineup:a:b")).isEqualTo("lineup");
+        assertThat(PickGatewayDispatcher.command("roster")).isEqualTo("roster");
+        assertThat(PickGatewayDispatcher.command("ctc-roster:a:b")).isEqualTo("roster");
+        assertThat(PickGatewayDispatcher.reusesPrivateMessage("ctc-roster:a:b")).isTrue();
         assertThat(PickGatewayDispatcher.command("ctc-picks:a:b")).isEqualTo("picks");
         assertThat(PickGatewayDispatcher.command("ctc-incidents:a:b")).isEqualTo("incidents");
         assertThat(PickGatewayDispatcher.command("ctc-lineups:a:b")).as("a lookalike prefix belongs to no command").isNull();

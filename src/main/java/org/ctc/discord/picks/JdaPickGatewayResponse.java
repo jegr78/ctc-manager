@@ -73,8 +73,7 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
     }
 
     private static void sendVisible(InteractionHook hook, PickGatewayMessage message) {
-        var rows = message.buttons().isEmpty() ? List.<ActionRow>of()
-                : List.of(ActionRow.of(message.buttons().stream().map(button -> Button.secondary(button.id(), button.label())).toList()));
+        var rows = buttonRows(message);
         if (message.embed() != null) {
             var send = hook.sendMessageEmbeds(embed(message.embed())).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows);
             if (!message.content().isEmpty()) send.setContent(message.content());
@@ -82,6 +81,11 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
         } else {
             hook.sendMessage(message.content()).setEphemeral(false).setAllowedMentions(List.of()).setComponents(rows).queue(sent -> { }, failure -> { });
         }
+    }
+
+    private static List<ActionRow> buttonRows(PickGatewayMessage message) {
+        return message.buttonRows().stream()
+                .map(row -> ActionRow.of(row.stream().map(button -> Button.secondary(button.id(), button.label())).toList())).toList();
     }
 
     private boolean privateSource() {
@@ -99,11 +103,11 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
             var select = StringSelectMenu.create(message.selection().id()).setPlaceholder(message.selection().placeholder())
                     .setRequiredRange(message.selection().minValues(), message.selection().maxValues());
             for (var option : message.selection().options()) {
-                select.addOptions(SelectOption.of(option.label(), option.value()).withDefault(option.defaultSelected()));
+                select.addOptions(SelectOption.of(option.label(), option.value()).withDefault(option.defaultSelected()).withDescription(option.description()));
             }
             rows.add(ActionRow.of(select.build()));
         }
-        if (!message.buttons().isEmpty()) rows.add(ActionRow.of(message.buttons().stream().map(button -> Button.secondary(button.id(), button.label())).toList()));
+        rows.addAll(buttonRows(message));
         if (message.embed() != null) {
             var send = hook.sendMessageEmbeds(embed(message.embed())).setEphemeral(true).setAllowedMentions(List.of()).setComponents(rows);
             if (!message.content().isEmpty()) send.setContent(message.content());
@@ -145,7 +149,7 @@ public class JdaPickGatewayResponse implements PickGatewayResponse {
                     var input = StringSelectMenu.create(selection.id()).setRequiredRange(selection.minValues(), selection.maxValues())
                             .setRequired(selection.minValues() > 0);
                     for (var option : selection.options()) {
-                        input.addOptions(SelectOption.of(option.label(), option.value()).withDefault(option.defaultSelected()));
+                        input.addOptions(SelectOption.of(option.label(), option.value()).withDefault(option.defaultSelected()).withDescription(option.description()));
                     }
                     builder.addComponents(Label.of(selection.label(), input.build()));
                 }

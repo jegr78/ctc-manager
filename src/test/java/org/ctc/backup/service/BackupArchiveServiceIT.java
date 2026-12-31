@@ -82,7 +82,7 @@ class BackupArchiveServiceIT {
 		// given
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		List<EntityRef> exportOrder = backupSchema.getExportOrder();
-		assertThat(exportOrder).as("export order size").hasSize(61);
+		assertThat(exportOrder).as("export order size").hasSize(62);
 
 		// when
 		archiveService.writeZip(out, Instant.now());

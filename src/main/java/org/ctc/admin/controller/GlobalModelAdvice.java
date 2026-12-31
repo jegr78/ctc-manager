@@ -1,7 +1,9 @@
 package org.ctc.admin.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.function.LongSupplier;
 import lombok.RequiredArgsConstructor;
+import org.ctc.admin.service.RosterRequestAdminService;
 import org.ctc.domain.service.TeamSignupDecisionService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -13,6 +15,7 @@ import org.thymeleaf.context.LazyContextVariable;
 public class GlobalModelAdvice {
 
 	private final TeamSignupDecisionService signups;
+	private final RosterRequestAdminService rosterRequests;
 
 	@Value("${app.version}")
 	private String appVersion;
@@ -25,6 +28,16 @@ public class GlobalModelAdvice {
 	/** The number of open signups for the sidebar, counted only when a page shows it; null outside the admin pages. */
 	@ModelAttribute("openSignups")
 	public LazyContextVariable<Long> openSignups(HttpServletRequest request) {
+		return sidebarCount(request, signups::openCount);
+	}
+
+	/** Like {@link #openSignups}, for the roster requests of all seasons. */
+	@ModelAttribute("openRosterRequests")
+	public LazyContextVariable<Long> openRosterRequests(HttpServletRequest request) {
+		return sidebarCount(request, rosterRequests::openCount);
+	}
+
+	private static LazyContextVariable<Long> sidebarCount(HttpServletRequest request, LongSupplier count) {
 		String uri = request.getRequestURI();
 		if (uri == null || !uri.startsWith("/admin") || uri.startsWith("/admin/access-denied")) {
 			return null;
@@ -32,7 +45,7 @@ public class GlobalModelAdvice {
 		return new LazyContextVariable<>() {
 			@Override
 			protected Long loadValue() {
-				return signups.openCount();
+				return count.getAsLong();
 			}
 		};
 	}
@@ -62,6 +75,7 @@ public class GlobalModelAdvice {
 		if (uri.startsWith("/admin/playoffs")) return "playoffs";
 		if (uri.startsWith("/admin/playoff-matchups")) return "playoffs";
 		if (uri.startsWith("/admin/signups")) return "signups";
+		if (uri.startsWith("/admin/roster-requests")) return "roster-requests";
 		if (uri.startsWith("/admin/teams")) return "teams";
 		if (uri.startsWith("/admin/drivers")) return "drivers";
 		if (uri.startsWith("/admin/cars")) return "cars";

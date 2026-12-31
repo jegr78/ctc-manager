@@ -23,12 +23,15 @@ public class PickWriteExecutor {
         this.currentReads.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    public <T> T execute(Supplier<T> operation) { return executeIn(transactions,operation); }
+    public <T> T execute(Supplier<T> operation) { return executeIn(transactions, operation, RaceSelectionConcurrency.CHANGED); }
 
     /** Structural editors must read commits made while they wait for the owning season lock. */
-    public <T> T executeReadCommitted(Supplier<T> operation) { return executeIn(currentReads,operation); }
+    public <T> T executeReadCommitted(Supplier<T> operation) { return executeReadCommitted(operation, RaceSelectionConcurrency.CHANGED); }
 
-    private <T> T executeIn(TransactionTemplate template, Supplier<T> operation) {
+    /** Like {@link #executeReadCommitted(Supplier)}; a lock conflict is refused with the text {@code conflict}. */
+    public <T> T executeReadCommitted(Supplier<T> operation, String conflict) { return executeIn(currentReads, operation, conflict); }
+
+    private <T> T executeIn(TransactionTemplate template, Supplier<T> operation, String conflict) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Pick writer admission must occur before starting a transaction");
         }
@@ -46,7 +49,7 @@ public class PickWriteExecutor {
                 return operation.get();
             });
         } catch (RuntimeException failure) {
-            throw RaceSelectionConcurrency.translate(failure);
+            throw RaceSelectionConcurrency.translate(failure, conflict);
         } finally {
             if (!registered.get()) imports.exitWriter();
         }

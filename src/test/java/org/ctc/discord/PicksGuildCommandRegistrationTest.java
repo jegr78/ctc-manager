@@ -58,4 +58,22 @@ class PicksGuildCommandRegistrationTest {
         // then
         server.verify();
     }
+
+    @Test
+    void whenRegisteringRoster_thenSendTheGuildCommandWithTheBotIdentity() throws Exception {
+        // given
+        var builder = RestClient.builder().baseUrl("https://discord.com/api/v10").defaultHeader("Authorization", "Bot test-existing-token");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var discord = new DiscordRestClient(builder.build());
+        server.expect(requestTo("https://discord.com/api/v10/applications/900/guilds/100/commands"))
+                .andExpect(method(HttpMethod.POST)).andExpect(header("Authorization", "Bot test-existing-token"))
+                .andExpect(content().json("{\"type\":1,\"name\":\"roster\",\"description\":\"Manage the drivers of your team\"}"))
+                .andRespond(withSuccess("{\"id\":\"802\",\"guild_id\":\"100\",\"name\":\"roster\"}", MediaType.APPLICATION_JSON));
+
+        // when
+        discord.registerRosterGuildCommand("900", "100");
+
+        // then
+        server.verify();
+    }
 }

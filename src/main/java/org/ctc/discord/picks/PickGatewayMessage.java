@@ -1,18 +1,29 @@
 package org.ctc.discord.picks;
 
 import java.util.List;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 public record PickGatewayMessage(String content, List<Button> buttons, Selection selection, Embed embed) {
     public PickGatewayMessage(String content, List<Button> buttons, Selection selection) { this(content, buttons, selection, null); }
     public PickGatewayMessage {
         buttons = List.copyOf(buttons);
         if (content == null) content = "";
-        if ((content.isEmpty() && embed == null) || content.length() > 2000 || buttons.size() > 5) {
+        var rows = buttonRows(buttons);
+        if ((content.isEmpty() && embed == null) || content.length() > 2000 || rows.size() + (selection == null ? 0 : 1) > 5
+                || rows.stream().anyMatch(row -> row.size() > 5)) {
             throw new IllegalArgumentException("Private message exceeds Discord limits");
         }
     }
     @Override public String toString() { return "PickGatewayMessage[private]"; }
-    public record Button(String id, String label) { }
+    /** The buttons by their row, at most five in each. */
+    public List<List<Button>> buttonRows() { return buttonRows(buttons); }
+    private static List<List<Button>> buttonRows(List<Button> buttons) {
+        return List.copyOf(buttons.stream().collect(Collectors.groupingBy(Button::row, TreeMap::new, Collectors.toList())).values());
+    }
+    public record Button(String id, String label, int row) {
+        public Button(String id, String label) { this(id, label, 0); }
+    }
     public record Selection(String id, String placeholder, List<PickGatewayModal.Option> options, int minValues, int maxValues) {
         public Selection(String id, String placeholder, List<PickGatewayModal.Option> options) { this(id, placeholder, options, 1, 1); }
         public Selection {

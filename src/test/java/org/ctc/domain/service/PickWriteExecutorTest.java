@@ -98,6 +98,17 @@ class PickWriteExecutorTest {
         }
     }
 
+    @Test
+    void givenALockFailure_whenWritingWithAnOwnText_thenRefuseWithThatText() {
+        // given
+        var imports = new ImportLockService(Duration.ofMillis(1));
+        var executor = new PickWriteExecutor(imports, new Manager(imports));
+        // when / then
+        assertThatThrownBy(() -> executor.executeReadCommitted(() -> {
+            throw new org.springframework.dao.PessimisticLockingFailureException("Lock conflict");
+        }, "Try the roster again")).isInstanceOf(BusinessRuleException.class).hasMessage("Try the roster again");
+    }
+
     @Test void givenCurrentReadWriter_whenStartingTransaction_thenUseReadCommittedAndKeepRestoreAdmission() {
         var imports=new ImportLockService(Duration.ofMillis(1)); var manager=new Manager(imports);
         var executor=new PickWriteExecutor(imports,manager);
