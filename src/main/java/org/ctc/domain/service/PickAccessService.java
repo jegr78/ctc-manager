@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.ctc.discord.repository.DiscordGlobalConfigRepository;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.RetryLaterException;
+import org.ctc.domain.model.LineupTargetRules;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.model.TeamPickChannelBinding;
 import org.ctc.domain.picks.*;
@@ -136,8 +137,12 @@ public class PickAccessService {
         if (!access.roles().contains(access.managerRoleId())) {
             throw new RosterAccessException("Only team managers can manage the roster. You need the Team Manager role");
         }
+        var active = season.activeTeam(team);
+        if (!LineupTargetRules.sameOrganisation(team, active)) {
+            throw new RosterAccessException("Another community replaced your team this season. Its roster needs a channel of its own");
+        }
         if (generation != epoch.getAsLong()) throw unavailable();
-        return new RosterActor(guildId, channelId, userId, season.getId(), season.activeTeam(team).getParentOrSelf().getId(),
+        return new RosterActor(guildId, channelId, userId, season.getId(), active.getParentOrSelf().getId(),
                 team.getId(), generation);
     }
 

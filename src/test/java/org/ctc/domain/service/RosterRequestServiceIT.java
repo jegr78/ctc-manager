@@ -703,19 +703,31 @@ class RosterRequestServiceIT {
 	}
 
 	@Test
-	void givenAReplacedTeamWithBindingAndRegistration_whenViewedAndSent_thenTheSuccessorAnswersForIt() {
+	void givenATeamReplacedWithinItsCommunity_whenViewedAndSent_thenTheMainTeamAnswersForIt() {
 		// given
-		register(driver, rival);
-		var successor = replaceRival();
+		register(driver, subOne);
+		replace(subOne, helper.createSubTeam("Test Requests Successor " + id, "TQS" + id, main));
 
 		// when
-		var view = service.view(rivalManager());
-		service.send(rivalManager(), batch, List.of(remove(driver)));
+		var view = service.view(subManager());
+		service.send(subManager(), batch, List.of(remove(driver)));
 
 		// then
-		assertThat(view.team()).isEqualTo(successor.getShortName());
+		assertThat(view.team()).isEqualTo(main.getShortName());
 		assertThat(view.active()).extracting(LineupChoice::psnId).containsExactly(driver.getPsnId());
-		assertThat(batch(batch)).extracting(request -> request.getTeam().getId()).containsExactly(successor.getId());
+		assertThat(batch(batch)).extracting(request -> request.getTeam().getId()).containsExactly(main.getId());
+	}
+
+	@Test
+	void givenATeamReplacedByAnotherCommunity_whenAManagerOfTheFormerTeamSends_thenRefusedAndNothingIsStored() {
+		// given
+		register(driver, rival);
+		var actor = rivalManager();
+		replaceRival();
+
+		// when / then
+		assertRefused(() -> service.send(actor, batch, List.of(remove(driver))),
+				"Another community replaced your team this season. Its roster needs a channel of its own");
 	}
 
 	@Test
@@ -883,12 +895,15 @@ class RosterRequestServiceIT {
 	}
 
 	private Team replaceRival() {
+		return replace(rival, helper.createTeam("Test Requests Successor " + id, "TQS" + id));
+	}
+
+	private Team replace(Team former, Team next) {
 		return tx.execute(status -> {
-			var next = helper.createTeam("Test Requests Successor " + id, "TQS" + id);
 			var current = seasons.findById(season.getId()).orElseThrow();
 			current.addTeam(next);
 			var entries = current.getSeasonTeams();
-			entries.stream().filter(entry -> entry.getTeam().getId().equals(rival.getId())).findFirst().orElseThrow()
+			entries.stream().filter(entry -> entry.getTeam().getId().equals(former.getId())).findFirst().orElseThrow()
 					.setSuccessor(entries.stream().filter(entry -> entry.getTeam().getId().equals(next.getId())).findFirst().orElseThrow());
 			return next;
 		});

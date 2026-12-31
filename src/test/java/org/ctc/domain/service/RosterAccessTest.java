@@ -97,22 +97,37 @@ class RosterAccessTest {
     }
 
     @Test
-    void givenChannelOfAReplacedTeam_whenAuthorizing_thenResolveTheMainTeamOfItsSuccessor() {
+    void givenChannelOfATeamReplacedWithinItsCommunity_whenAuthorizing_thenResolveTheMainTeam() {
         // given
-        var successorMain = team("T-NEW");
-        var successor = team("T-NEW A");
-        successor.setParentTeam(successorMain);
-        var replaced = new SeasonTeam(season, team);
-        var active = new SeasonTeam(season, successor);
-        replaced.setSuccessor(active);
-        season.getSeasonTeams().addAll(List.of(replaced, active));
+        var sub = team("T-SUB");
+        sub.setParentTeam(team);
+        bind(season, sub);
+        var successor = team("T-SUB B");
+        successor.setParentTeam(team);
+        replace(sub, successor);
 
         // when
         var actor = authorize();
 
         // then
-        assertThat(actor.teamId()).isEqualTo(successorMain.getId());
-        assertThat(actor.bindingTeamId()).isEqualTo(team.getId());
+        assertThat(actor.teamId()).isEqualTo(team.getId());
+        assertThat(actor.bindingTeamId()).isEqualTo(sub.getId());
+    }
+
+    @Test
+    void givenChannelOfATeamReplacedByAnotherCommunity_whenAuthorizing_thenRefuse() {
+        // given
+        replace(team, team("T-NEW"));
+
+        // when / then
+        assertRefused("Another community replaced your team this season. Its roster needs a channel of its own");
+    }
+
+    private void replace(Team former, Team successor) {
+        var replaced = new SeasonTeam(season, former);
+        var active = new SeasonTeam(season, successor);
+        replaced.setSuccessor(active);
+        season.getSeasonTeams().addAll(List.of(replaced, active));
     }
 
     @Test
@@ -254,18 +269,13 @@ class RosterAccessTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"restored", "binding-removed", "team-replaced", "other-season-active"})
+    @ValueSource(strings = {"restored", "binding-removed", "other-season-active"})
     void givenChangedScope_whenRechecking_thenRefuse(String cause) {
         // given
         var actor = actor();
         switch (cause) {
             case "restored" -> epoch.afterRestore(null);
             case "binding-removed" -> when(bindings.findCurrentForUpdate(season.getId(), team.getId(), GUILD, CHANNEL)).thenReturn(Optional.empty());
-            case "team-replaced" -> {
-                var replaced = new SeasonTeam(season, team);
-                replaced.setSuccessor(new SeasonTeam(season, team("T-NEW")));
-                season.getSeasonTeams().add(replaced);
-            }
             default -> {
                 when(seasons.findByActiveTrue()).thenReturn(Optional.of(otherSeason));
                 when(bindings.findByGuildIdAndChannelId(GUILD, CHANNEL)).thenReturn(List.of(
@@ -275,6 +285,17 @@ class RosterAccessTest {
 
         // when / then
         assertThatThrownBy(() -> service.recheckRoster(actor)).isExactlyInstanceOf(BusinessRuleException.class).hasMessage(UNAVAILABLE);
+    }
+
+    @Test
+    void givenTeamReplacedByAnotherCommunity_whenRechecking_thenRefuseWithItsReason() {
+        // given
+        var actor = actor();
+        replace(team, team("T-NEW"));
+
+        // when / then
+        assertThatThrownBy(() -> service.recheckRoster(actor)).isInstanceOf(RosterAccessException.class)
+                .hasMessage("Another community replaced your team this season. Its roster needs a channel of its own");
     }
 
     @Test

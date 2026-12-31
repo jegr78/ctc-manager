@@ -161,6 +161,7 @@ The notice to management holds the team, the season, the number of changes and o
 |---|---|
 | "The Team Manager role is not set up yet. Ask management to enter it in CTC Manager." | Enter the role ID, see step 2 |
 | "Only team managers can manage the roster. You need the Team Manager role." | Give the member the role in Discord, or check the saved ID |
+| "Another community replaced your team this season. Its roster needs a channel of its own." | Bind a private channel to the new team for the active season |
 | "You need your team's Discord role to manage the roster." | Give the member the role of the team, or choose the role on the team page. A sub-team without one uses that of its parent |
 | "There is no active season." | Activate the season |
 | "This channel is not linked to a team of the active season." | Save a binding for the active season. One of an earlier season does not count |
