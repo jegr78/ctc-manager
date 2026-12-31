@@ -1,0 +1,112 @@
+# Cards for /stats and the new /teamcard
+
+Status: draft, waiting for the owner's approval. Points marked "call" are my proposals, not decisions of the owner.
+
+## Intent
+
+`/stats` answers with text only. The owner wants a picture with it: the Team Card for a team, a CTC-branded card for a
+driver. A new command `/teamcard` returns the current card of a team with rating and record. Spam and abuse must not
+slow down the app.
+
+## Goals
+
+- `/stats team` shows a stored Team Card, `/stats driver` a driver card with the figures of the answer.
+- `/teamcard` shows the newest stored card of a team.
+- No Discord request ever renders a Team Card or starts a browser.
+
+## Non-goals
+
+- Automatic generation of Team Cards. The owner generates those of the active season after each matchday, once the
+  ratings are updated, and those of archived seasons once with the existing "generate all" on the Team Cards page.
+- A driver card in team colours, driver photos, comparisons, an admin editor for the driver card.
+
+## Approaches
+
+1. Render cards on request with a cache. Always current, but needs a queue, a server-wide cap and strict limits.
+2. Render ahead after each result. Requests stay cheap, but the app renders many cards nobody asks for.
+3. **Chosen by the owner:** send the stored Team Card files, and use a fixed CTC picture for drivers.
+
+The owner then asked which driver data goes where on the card. Reading (call): the CTC background is fixed, and name and
+figures are written onto it. Java 2D does that without a browser. A trial in the JRE base image took about 50 ms per card.
+
+## Which Team Card
+
+| Request | Card |
+|---|---|
+| `/teamcard` | newest season with a stored card of the chosen team |
+| `/stats team`, alltime | the same |
+| `/stats team`, a season or the current one | that season only |
+
+- Seasons are those `StatsSeasonService` counts, ordered by year and number.
+- Only a team that `TeamCardService.teamsWithCard` lists for the season counts. A parent and its sub-team can share a
+  short name and so a file name; this rule keeps a parent from showing its sub-team's card.
+- Call: if the newest season has no stored card yet, the next older one is shown. The answer always names the season.
+- A chosen sub-team gets its own card, although its alltime figures roll up to the parent. A chosen parent gets the card
+  of the newest season it raced in itself.
+- Without a card `/stats` answers with text as today, and `/teamcard` says "No team card yet for <team>."
+- The bot never calls `generateCard`, directly or through `DiscordPostService.ensureCardOnDisk`.
+- `generateCard` replaces the file atomically, so that the bot never reads half a card.
+
+## Driver card
+
+1200 x 675 px, PNG, about 230 KB. Upper half of the mockup: a season. Lower half: alltime with long values.
+
+![Mockup of the driver card](assets/2026-12-31-driver-card-mockup.png)
+
+| Position | Content | Source in `DriverStats` | If absent |
+|---|---|---|---|
+| Top left | CTC logo, "DRIVER STATS" | fixed | |
+| Top right, yellow | season title or "ALLTIME" | `period` | |
+| Headline | PSN ID | `psnId` | |
+| Below it, grey | team of the season, alltime the last three and "+N" | `teams`, `moreTeams` | empty |
+| Yellow block, top | RANK, "of N" | `rank`, `ranked` | "-" |
+| Yellow block, bottom | POINTS | `points` | |
+| Grid, row 1 | RACES, WINS, PODIUMS, POLES | same names | 0 |
+| Grid, row 2 | FAST LAPS, BEST, AVERAGE, PTS / RACE | `fastestLaps`, `bestPosition`, `averagePosition`, `averagePoints` | "-" for BEST and AVERAGE |
+| Bottom line, grey | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
+
+- Background, logo, boxes and labels are one PNG in the resources. Only the values are drawn.
+- The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
+- If the font lacks a character of the name or teams, or drawing fails, the answer goes out without the card.
+- Nothing is stored or cached.
+
+## Answers
+
+- Private as today. The text fields stay; the picture is the image of the embed, below them.
+- `/teamcard name:<autocomplete>` has one option. Its embed shows the team name, linked to its season profile, the season
+  title and the card. Rating, points and record are on the card, which is as current as its last generation.
+- "Share in channel" posts the answer with its picture. It reads the file or draws the card again; if the file is gone,
+  `/stats` shares text and `/teamcard` answers "No longer available".
+- Share IDs stay stateless. The unused last part of an alltime team ID carries the chosen team, so the shared card is the
+  same as the private one. IDs of earlier buttons keep working. `/teamcard` uses `ctc-teamcard:share:<season team>`.
+
+## Limits
+
+- Call: one answer per member every 10 seconds, `/stats` and `/teamcard` together. Earlier requests get a private
+  "Try again in N seconds." Autocomplete does not count.
+- One visible share per member and minute, now for both commands together.
+- The check runs before a worker is taken. A request turned away as busy does not count.
+- Both commands use the existing `PublicWorkBudget`, so with two workers one stays free for picks, lineups and incidents.
+- A picture above 8 MB is left out.
+
+## Parts to change
+
+- `PickGatewayMessage` gets an optional image with name and bytes. Private and visible sending in `JdaPickGatewayResponse`
+  attach it. The simulation passes it to the stand-in, which shows it.
+- `/teamcard` joins the commands of `PickGatewayDispatcher` and the routing in `PickGatewayConfiguration`. It runs with
+  `app.discord.stats.enabled` and has its own registration button beside that of `/stats`.
+- New: the lookup of the stored card, the driver card painter, and one member limit shared by both handlers.
+
+## Tests
+
+- Card choice: sub-team, parent, shared short name, missing file, older season, chosen season.
+- Limit: both commands together, expiry, busy requests, shares.
+- Driver card: every field, longest names, missing characters, no rank, only DSQs.
+- No Discord path reaches `TeamCardRenderer`.
+- Payload tests pin the command JSON and the real multipart form with the image, private and visible.
+- The painter runs in the runtime image, not only on the build JDK.
+
+## Documentation
+
+`.claude/rules/discord.md`, `README.md`, `docs/operations/discord-integration.md` and the wiki. This design replaces the
+"rendered image answers" exclusion of `2026-11-15-discord-stats-command-design.md`.
