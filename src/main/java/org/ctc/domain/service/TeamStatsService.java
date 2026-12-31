@@ -110,8 +110,7 @@ public class TeamStatsService {
     private List<StatsCandidates.Candidate> candidates(UUID season) {
         return rostered(season != null ? List.of(season) : ids(seasons.counted()), season == null).stream()
                 .sorted(Comparator.comparing(Team::getName, String.CASE_INSENSITIVE_ORDER).thenComparing(Team::getId))
-                .map(team -> new StatsCandidates.Candidate(team.getId(), team.getName() + " (" + team.getShortName() + ")",
-                        List.of(team.getName(), team.getShortName())))
+                .map(StatsCandidates.Candidate::of)
                 .toList();
     }
 

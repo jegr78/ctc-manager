@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.ctc.domain.model.Team;
 
 /** Autocomplete candidates of one entity kind, cached per resolved season scope. */
 public final class StatsCandidates {
@@ -30,6 +31,11 @@ public final class StatsCandidates {
 
     /** A selectable entity with its label and the names a query matches against. */
     public record Candidate(UUID id, String label, List<String> names) {
+        /** A team by name and short name. */
+        public static Candidate of(Team team) {
+            return new Candidate(team.getId(), team.getName() + " (" + team.getShortName() + ")", List.of(team.getName(), team.getShortName()));
+        }
+
         public Candidate { names = List.copyOf(names.stream().map(name -> name.toLowerCase(Locale.ROOT)).toList()); }
     }
 }
