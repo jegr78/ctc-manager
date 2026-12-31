@@ -22,6 +22,7 @@
     const errors = part('signup-errors');
     const title = part('signup-title');
     const closes = part('signup-closes');
+    const rulebook = part('signup-rulebook');
     const state = part('signup-state');
     const reload = part('signup-reload');
     const done = part('signup-done');
@@ -72,6 +73,14 @@
         closes.replaceChildren('Open until ', time, zone ? ' (' + zone + ')' : '');
     }
 
+    function showRulebook(address) {
+        const link = rulebook.querySelector('a');
+        rulebook.hidden = !/^https:/i.test(address || '');
+        if (rulebook.hidden) return;
+        link.href = address;
+        link.firstElementChild.textContent = season;
+    }
+
     async function load() {
         if (loading) return;
         loading = true;
@@ -90,10 +99,12 @@
         reload.hidden = known;
         form.hidden = !open;
         closes.hidden = !open;
+        rulebook.hidden = true;
         if (open) {
             season = answer.body.season || '';
             title.textContent = (heading + ' ' + season).trim();
             showClosingTime(answer.body.closesAt);
+            showRulebook(answer.body.rulebook);
         }
         page.classList.add('is-ready');
         if (again && known) title.focus();

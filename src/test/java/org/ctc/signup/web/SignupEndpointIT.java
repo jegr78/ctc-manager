@@ -150,6 +150,15 @@ class SignupEndpointIT {
     }
 
     @Test
+    void givenOpenSeasonWithARulebook_whenReadingTheState_thenItsAddressIsNamed() {
+        // given
+        tx.executeWithoutResult(status -> seasons.findById(season.getId()).orElseThrow().setRulebookUrl("https://docs.example.test/rules?tab=t.0"));
+
+        // when / then
+        assertThat(send(HttpMethod.GET, "/signup/state", WEBSITE).body()).endsWith(",\"rulebook\":\"https://docs.example.test/rules?tab=t.0\"}");
+    }
+
+    @Test
     void givenClosedSeason_whenReadingTheStateAndSubmitting_thenBothSayClosed() {
         // given
         window(new SignupWindow(false, null));

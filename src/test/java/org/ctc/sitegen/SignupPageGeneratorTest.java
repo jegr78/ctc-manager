@@ -127,7 +127,7 @@ class SignupPageGeneratorTest {
             assertThat(link.attr("rel")).isEqualTo("noopener noreferrer");
             assertThat(link.text()).endsWith("(opens in a new tab)");
         });
-        assertThat(without.select("#signup a[target=_blank]")).isEmpty();
+        assertThat(without.select("#signup a[target=_blank][href]")).isEmpty();
         assertThat(without.html()).doesNotContain("javascript:");
         assertThat(result.getWarnings()).singleElement().asString().contains("ctc.signup.discord-invite-url");
     }
