@@ -97,7 +97,7 @@ season. Right: alltime with long values.
   curve (owner). A head and neck restraint sits behind the helmet and on the shoulders, with tethers and
   belts (owner). The figure stays in the background: black and grey, no yellow, over the whole height.
 - The drafts are in `assets/driver-card/`: `helmet.html` draws `fig.png` with three.js 0.170.0 in a browser, `background.html`
-  puts it on the card, and `Card.java.txt` holds position and size of every value in the mockup. They run only when the picture is drawn again, never in the app. three.js does not become a dependency.
+  puts it on the card. Their README has the commands. They run only when the picture is drawn again, never in the app. three.js does not become a dependency.
 - Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.

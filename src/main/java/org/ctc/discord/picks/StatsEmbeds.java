@@ -1,7 +1,9 @@
 package org.ctc.discord.picks;
 
+import static org.ctc.domain.stats.StatsFormat.count;
+import static org.ctc.domain.stats.StatsFormat.decimal;
+
 import java.util.ArrayList;
-import java.util.Locale;
 import org.ctc.domain.stats.DriverStats;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.TeamStats;
@@ -63,17 +65,5 @@ final class StatsEmbeds {
     static String scope(StatsPeriod period) {
         if (period.fallback()) return "Alltime · no season is active";
         return PickInteractionViews.escape(period.title());
-    }
-
-    private static String count(int value, String noun) {
-        return count(value, noun, noun + "s");
-    }
-
-    private static String count(int value, String noun, String plural) {
-        return value + " " + (value == 1 ? noun : plural);
-    }
-
-    private static String decimal(double value) {
-        return String.format(Locale.ROOT, "%.1f", value);
     }
 }
