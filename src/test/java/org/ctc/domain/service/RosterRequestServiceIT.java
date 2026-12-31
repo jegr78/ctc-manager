@@ -619,6 +619,30 @@ class RosterRequestServiceIT {
 	}
 
 	@Test
+	void givenAReplacedTeamWithBindingAndRegistration_whenViewedAndSent_thenTheSuccessorAnswersForIt() {
+		// given
+		register(driver, rival);
+		var successor = tx.execute(status -> {
+			var next = helper.createTeam("Test Requests Successor " + id, "TQS" + id);
+			var current = seasons.findById(season.getId()).orElseThrow();
+			current.addTeam(next);
+			var entries = current.getSeasonTeams();
+			entries.stream().filter(entry -> entry.getTeam().getId().equals(rival.getId())).findFirst().orElseThrow()
+					.setSuccessor(entries.stream().filter(entry -> entry.getTeam().getId().equals(next.getId())).findFirst().orElseThrow());
+			return next;
+		});
+
+		// when
+		var view = service.view(rivalManager());
+		service.send(rivalManager(), batch, List.of(remove(driver)));
+
+		// then
+		assertThat(view.team()).isEqualTo(successor.getShortName());
+		assertThat(view.active()).extracting(LineupChoice::psnId).containsExactly(driver.getPsnId());
+		assertThat(batch(batch)).extracting(request -> request.getTeam().getId()).containsExactly(successor.getId());
+	}
+
+	@Test
 	void givenRejectedRequests_whenViewed_thenRecentOnesWithoutANewerRequestNewestFirst() {
 		// given
 		var sent = service.send(manager(), batch, List.of(add("Zyx" + id), add(driver), add(other), add("Quokka" + id), add("Yak" + id)));
