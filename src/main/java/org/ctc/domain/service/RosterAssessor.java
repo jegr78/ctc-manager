@@ -34,6 +34,7 @@ public class RosterAssessor {
 	private final DriverService driverService;
 	private final DriverOrganisationRule organisations;
 	private final RosterService roster;
+	private final DriverTransferService transfers;
 
 	/**
 	 * What a change would do.
@@ -92,9 +93,9 @@ public class RosterAssessor {
 	}
 
 	private Assessment add(Season season, Team team, Driver driver, SeasonDriver elsewhere, boolean forTeam) {
-		var bound = forTeam ? organisations.registrationRefusalForTeam(season, driver, team)
-				: organisations.registrationRefusal(season, driver, team);
-		if (bound.isPresent()) return assessment(State.REFUSED, bound.get(), driver.getId());
+		var refusal = forTeam ? organisations.registrationRefusalForTeam(season, driver, team)
+				: elsewhere == null ? organisations.registrationRefusal(season, driver, team) : transfers.refusal(elsewhere, team);
+		if (refusal.isPresent()) return assessment(State.REFUSED, refusal.get(), driver.getId());
 		if (elsewhere == null) return assessment(State.FREE, "known driver " + driver.getPsnId() + " joins the roster", driver.getId());
 		var from = elsewhere.getTeam();
 		return assessment(State.MOVE, forTeam ? "management checks the change of team"

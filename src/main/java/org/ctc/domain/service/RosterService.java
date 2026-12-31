@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
+import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.LineupPayload.Entry;
 import org.ctc.domain.model.LineupSubmission;
 import org.ctc.domain.model.LineupSubmissionRevision;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Takes a driver out of the roster of his organisation for one season and brings him back. */
+/** Puts a driver into the roster of an organisation for one season, takes him out and brings him back. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -41,6 +42,46 @@ public class RosterService {
 
 	/** Deregistering frees the driver for other teams; a deactivated driver stays bound to his organisation. */
 	public enum Removal { DEREGISTER, DEACTIVATE }
+
+	/** Creates a driver, whose nickname is the PSN ID without a display name. Throws BusinessRuleException when the PSN ID is taken. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Driver createDriver(String psnId, String displayName) {
+		if (drivers.findByPsnIdIgnoreCase(psnId).isPresent()) {
+			throw new BusinessRuleException(psnId + " already exists; link the existing driver instead of creating one");
+		}
+		var created = drivers.save(new Driver(psnId, displayName == null ? psnId : displayName));
+		log.info("Created driver {}", created.getId());
+		return created;
+	}
+
+	/**
+	 * Registers the driver for the main team unless he belongs to the organisation already, and brings him back into its
+	 * roster, under the season lock of the caller, whose transaction must be READ_COMMITTED.
+	 *
+	 * @param movedFrom the team of another organisation that an admin confirmed he leaves, or null; it counts only while
+	 *                  he is registered there
+	 * @return a note on a move or a return
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<String> register(Season season, Driver driver, Team team, UUID movedFrom) {
+		var main = team.getParentOrSelf();
+		var registration = registrations.findBySeasonIdAndDriverId(season.getId(), driver.getId()).orElse(null);
+		if (registration == null) {
+			organisations.requireInAdmin(season, driver, main, null);
+			registrations.save(new SeasonDriver(season, driver, main));
+			log.info("Registered driver {} for team {} in season {}", driver.getId(), main.getId(), season.getId());
+			return Optional.empty();
+		}
+		entityManager.refresh(registration);
+		var previous = registration.getTeam();
+		if (organisations.sameEntrant(season, previous, team)) {
+			if (registration.isInRoster()) return Optional.empty();
+			bringBack(registration);
+			return Optional.of(driver.getPsnId() + " is in the roster again");
+		}
+		transfers.transfer(registration, main, previous.getId().equals(movedFrom));
+		return Optional.of(driver.getPsnId() + " moved from " + previous.getShortName() + " to " + main.getShortName());
+	}
 
 	/** What a removal would do now. */
 	public Removal removal(Season season, UUID driverId) {

@@ -245,6 +245,24 @@ class RosterRequestServiceIT {
 	}
 
 	@Test
+	void givenADriverInAStoredLineupElsewhere_whenAdded_thenOnlyManagementReadsWhyTheMoveIsImpossible() {
+		// given
+		register(driver, subOne);
+		tx.executeWithoutResult(status -> lineups.save(new RaceLineup(race, driver, subOne)));
+
+		// when / then
+		assertState(assess(rival, add(driver)), State.REFUSED, driver.getPsnId() + " is in the lineup of " + subOne.getShortName()
+				+ " for " + race.getMatchday().getLabel() + ". Take him out there first");
+		assertState(assessForTeam(rival, add(driver)), State.MOVE, "management checks the change of team");
+
+		// given
+		score(other);
+
+		// when / then
+		assertThat(assess(rival, add(driver)).state()).as("the race is over").isEqualTo(State.MOVE);
+	}
+
+	@Test
 	void givenAFormerDriver_whenAddedOrBroughtBack_thenBothBringHimBack() {
 		// given
 		register(driver, subOne);
@@ -481,9 +499,13 @@ class RosterRequestServiceIT {
 		register(driver, main);
 
 		// when / then
-		for (var change : List.of(add("1abc"), add("ab"), rename(driver, "Zyx " + id), rename(driver, "Z".repeat(17)))) {
-			assertThatThrownBy(() -> service.send(manager(), batch, List.of(change))).as(change.psnId()).isInstanceOf(BusinessRuleException.class)
-					.hasMessageContaining("3 to 16 letters, digits, hyphens or underscores");
+		for (var change : List.of(add("1abc"), add("ab"))) {
+			assertRefused(() -> service.send(manager(), batch, List.of(change)),
+					"A new driver's PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter");
+		}
+		for (var change : List.of(rename(driver, "Zyx " + id), rename(driver, "Z".repeat(17)), rename(driver, " "))) {
+			assertRefused(() -> service.send(manager(), batch, List.of(change)),
+					"The new PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter");
 		}
 	}
 
@@ -677,7 +699,11 @@ class RosterRequestServiceIT {
 	}
 
 	private Assessment assess(RosterChange change) {
-		return tx.execute(status -> assessor.assess(seasons.findById(season.getId()).orElseThrow(), main, change));
+		return assess(main, change);
+	}
+
+	private Assessment assess(Team team, RosterChange change) {
+		return tx.execute(status -> assessor.assess(seasons.findById(season.getId()).orElseThrow(), team, change));
 	}
 
 	private Assessment assessForTeam(Team team, RosterChange change) {

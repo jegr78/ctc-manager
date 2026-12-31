@@ -82,8 +82,8 @@ public class DriverTransferService {
     }
 
     /**
-     * Why {@link #transfer} would refuse even a confirmed move, for callers that go on without it. Call it under the
-     * season lock; it refreshes the registration.
+     * Why {@link #transfer} would refuse even a confirmed move. It refreshes the registration; a caller that writes
+     * afterwards holds the season lock.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> refusal(SeasonDriver registration, Team team) {

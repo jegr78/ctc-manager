@@ -183,7 +183,8 @@ public class RosterRequestService {
 			var entry = LineupPayload.Entry.proposal(change.psnId(), newDriver ? change.displayName() : null);
 			return new RosterChange(change.kind(), change.driverId(), entry.psnId(), entry.displayName());
 		} catch (IllegalArgumentException invalid) {
-			throw new BusinessRuleException(invalid.getMessage());
+			throw new BusinessRuleException(newDriver ? invalid.getMessage()
+					: "The new PSN ID has 3 to 16 letters, digits, hyphens or underscores and starts with a letter");
 		}
 	}
 
