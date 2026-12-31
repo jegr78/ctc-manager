@@ -20,6 +20,16 @@ slow down the app.
   ratings are updated, and those of archived seasons once with the existing "generate all" on the Team Cards page.
 - A driver card in team colours, driver photos, comparisons, an admin editor for the driver card.
 
+## Anti-goals
+
+- A burst of requests that delays race graphics, picks, lineups or incidents.
+- A card shown under the wrong team or without its season.
+
+## Constraints
+
+- The app container has 3 GB of memory, the Gateway two workers by default.
+- Allowed mentions stay empty and names escaped. All texts are English.
+
 ## Approaches
 
 1. Render cards on request with a cache. Always current, but needs a queue, a server-wide cap and strict limits.
@@ -41,11 +51,13 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 - Only a team that `TeamCardService.teamsWithCard` lists for the season counts. A parent and its sub-team can share a
   short name and so a file name; this rule keeps a parent from showing its sub-team's card.
 - Call: if the newest season has no stored card yet, the next older one is shown. The answer always names the season.
-- A chosen sub-team gets its own card, although its alltime figures roll up to the parent. A chosen parent gets the card
-  of the newest season it raced in itself.
+- Call: a chosen sub-team gets its own card, although its alltime figures roll up to the parent. A chosen parent gets the
+  card of the newest season it raced in itself. A parent that only ever fielded sub-teams has no card.
+- Call: `/teamcard` suggests only teams that have a stored card.
+- The figures in the text are live, those on the card are from its last generation. Between a result and the next
+  generation they can differ. Call: the embed footer names the date of the card, "Card of 28 Dec 2026".
 - Without a card `/stats` answers with text as today, and `/teamcard` says "No team card yet for <team>."
 - The bot never calls `generateCard`, directly or through `DiscordPostService.ensureCardOnDisk`.
-- `generateCard` replaces the file atomically, so that the bot never reads half a card.
 
 ## Driver card
 
@@ -65,9 +77,12 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 | Grid, row 2 | FAST LAPS, BEST, AVERAGE, PTS / RACE | `fastestLaps`, `bestPosition`, `averagePosition`, `averagePoints` | "-" for BEST and AVERAGE |
 | Bottom line, grey | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
 
-- Background, logo, boxes and labels are one PNG in the resources. Only the values are drawn.
+- Call: the nickname is left out, because the card is about the PSN ID. It would fit in front of the teams.
+- Background, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
+  stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
-- If the font lacks a character of the name or teams, or drawing fails, the answer goes out without the card.
+- If the font lacks a character of the name or teams, or drawing fails, the answer goes out without the card. The font has every
+  character of the 1531 names and titles on the published team and driver pages.
 - Nothing is stored or cached.
 
 ## Answers
@@ -77,15 +92,17 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
   title and the card. Rating, points and record are on the card, which is as current as its last generation.
 - "Share in channel" posts the answer with its picture. It reads the file or draws the card again; if the file is gone,
   `/stats` shares text and `/teamcard` answers "No longer available".
-- Share IDs stay stateless. The unused last part of an alltime team ID carries the chosen team, so the shared card is the
-  same as the private one. IDs of earlier buttons keep working. `/teamcard` uses `ctc-teamcard:share:<season team>`.
+- Share IDs stay stateless. The `/stats` ID names the chosen team instead of the parent, which gives the same figures and the
+  same card without a new format. IDs of earlier buttons keep working. `/teamcard` uses `ctc-teamcard:share:<season team>`.
 
 ## Limits
 
 - Call: one answer per member every 10 seconds, `/stats` and `/teamcard` together. Earlier requests get a private
-  "Try again in N seconds." Autocomplete does not count.
+  "Try again in N seconds." Autocomplete, failed lookups and the
+  share button do not count, so a typo can be corrected and an answer shared at once.
 - One visible share per member and minute, now for both commands together.
-- The check runs before a worker is taken. A request turned away as busy does not count.
+- The check runs before a worker is taken. Only a delivered answer counts. A member has at most one
+  request running, so that failed lookups cannot be used to flood the workers.
 - Both commands use the existing `PublicWorkBudget`, so with two workers one stays free for picks, lineups and incidents.
 - A picture above 8 MB is left out.
 
@@ -95,7 +112,12 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
   attach it. The simulation passes it to the stand-in, which shows it.
 - `/teamcard` joins the commands of `PickGatewayDispatcher` and the routing in `PickGatewayConfiguration`. It runs with
   `app.discord.stats.enabled` and has its own registration button beside that of `/stats`.
+- `TeamCardService.generateCard` replaces the file atomically, so that the bot never reads half a card.
 - New: the lookup of the stored card, the driver card painter, and one member limit shared by both handlers.
+
+## Left to the builder
+
+Class names and packages, the exact sizes on the card within the mockup, and how the simulation carries the picture.
 
 ## Tests
 
