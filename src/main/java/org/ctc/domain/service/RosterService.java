@@ -48,11 +48,16 @@ public class RosterService {
 
 	/** Why the driver cannot be removed now, empty if possible. */
 	public Optional<String> removalRefusal(SeasonDriver registration) {
-		var stored = organisations.openStarts(registration.getSeason(), registration.getDriver().getId(), registration.getTeam())
-				.stream().map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday()));
+		var driver = registration.getDriver();
+		var stored = organisations.openStarts(registration.getSeason(), driver.getId(), registration.getTeam())
+				.stream().map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday())).toList();
 		var submitted = openSubmissions(registration).stream()
-				.map(submission -> new Fielded(submission.getTeam(), submission.getRace().getMatchday()));
-		return DriverTransferService.lineupRefusal(registration.getDriver(), Stream.concat(stored, submitted));
+				.map(submission -> new Fielded(submission.getTeam(), submission.getRace().getMatchday())).toList();
+		if (stored.isEmpty()) {
+			return DriverTransferService.describe(submitted.stream())
+					.map(named -> driver.getPsnId() + " is in the submitted lineup " + named + ". Correct it first");
+		}
+		return DriverTransferService.lineupRefusal(driver, Stream.concat(stored.stream(), submitted.stream()));
 	}
 
 	/**

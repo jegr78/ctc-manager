@@ -187,7 +187,21 @@ class RosterServiceIT {
 		});
 
 		// when / then
-		assertRefusedForLineupOf(subTwo, Removal.DEREGISTER);
+		assertRefused(" is in the submitted lineup of " + subTwo.getShortName() + " for " + race.getMatchday().getLabel()
+				+ ". Correct it first", Removal.DEREGISTER);
+	}
+
+	@Test
+	void givenAStoredRowAndASubmittedLineupOfASisterTeam_whenRemoved_thenTheRefusalNamesBothTeams() {
+		// given
+		register(main);
+		lineups.save(new RaceLineup(race, driver, subOne));
+		submit(subTwo, Entry.known(driver));
+
+		// when / then
+		var matchday = race.getMatchday().getLabel();
+		assertRefused(" is in the lineup of " + subOne.getShortName() + " for " + matchday + " and of " + subTwo.getShortName()
+				+ " for " + matchday + ". Take him out there first", Removal.DEREGISTER);
 	}
 
 	@Test
@@ -286,8 +300,12 @@ class RosterServiceIT {
 	}
 
 	private void assertRefusedForLineupOf(Team team, Removal shown) {
-		var message = driver.getPsnId() + " is in the lineup of " + team.getShortName() + " for " + race.getMatchday().getLabel()
-				+ ". Take him out there first";
+		assertRefused(" is in the lineup of " + team.getShortName() + " for " + race.getMatchday().getLabel()
+				+ ". Take him out there first", shown);
+	}
+
+	private void assertRefused(String reason, Removal shown) {
+		var message = driver.getPsnId() + reason;
 		assertThatThrownBy(() -> remove(shown)).isInstanceOf(BusinessRuleException.class).hasMessage(message);
 		var registration = registration().orElseThrow();
 		assertThat(registration.isInRoster()).isTrue();
