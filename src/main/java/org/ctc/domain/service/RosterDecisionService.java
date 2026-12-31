@@ -71,7 +71,7 @@ public class RosterDecisionService {
 					});
 					approved.add(each.requestId());
 				} catch (BusinessRuleException refused) {
-					notes.add(refused.getMessage());
+					notes.add(note(each.requestId(), refused.getMessage()));
 				}
 			}
 		} finally {
@@ -126,11 +126,17 @@ public class RosterDecisionService {
 		return writes.executeReadCommitted(() -> {
 			epoch.requireCurrent(actor);
 			var request = requests.findById(requestId).orElseThrow(() -> new BusinessRuleException("This roster request no longer exists"));
-			transfers.lockSeason(request.getSeason().getId());
+			transfers.lockSeason(request.getSeason().getId(), RosterRequestService.CHANGED);
 			entityManager.refresh(request);
 			if (request.getStatus() != RosterRequestStatus.OPEN) throw new BusinessRuleException(name(request) + ": this request is no longer open");
 			return decision.apply(request);
-		});
+		}, RosterRequestService.CHANGED);
+	}
+
+	/** A lock conflict can come before the request was judged, so its text names nobody. */
+	private String note(UUID requestId, String refusal) {
+		return RosterRequestService.CHANGED.equals(refusal)
+				? requests.findWithDriverById(requestId).map(request -> name(request) + ": " + refusal).orElse(refusal) : refusal;
 	}
 
 	private Assessment assessAsShown(RosterRequest request, String token) {

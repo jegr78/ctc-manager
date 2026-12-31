@@ -122,13 +122,16 @@ public class DriverTransferService {
     }
 
     /** Locks the season, then its races. */
-    Season lockSeason(UUID seasonId) {
+    Season lockSeason(UUID seasonId) { return lockSeason(seasonId, RaceSelectionConcurrency.CHANGED); }
+
+    /** Like {@link #lockSeason(UUID)}; a lock conflict is refused with the text {@code conflict}. */
+    Season lockSeason(UUID seasonId, String conflict) {
         try {
             var season = seasons.findByIdForUpdate(seasonId).orElseThrow(() -> new EntityNotFoundException("Season", seasonId));
             races.findBySeasonForSelectionUpdate(seasonId);
             return season;
         } catch (RuntimeException failure) {
-            throw RaceSelectionConcurrency.translate(failure);
+            throw RaceSelectionConcurrency.translate(failure, conflict);
         }
     }
 

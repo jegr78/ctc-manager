@@ -43,6 +43,7 @@ public class RosterRequestService {
 
 	public static final int MAX_CHANGES = 20;
 	public static final int MAX_OPEN = 50;
+	static final String CHANGED = "The roster changed while saving. Try again";
 	private static final Duration REJECTIONS_SHOWN = Duration.ofDays(14);
 	private static final Comparator<RosterRequest> SENT = Comparator.comparing(RosterRequest::getSubmittedAt)
 			.thenComparing(RosterRequest::getPosition);
@@ -120,7 +121,7 @@ public class RosterRequestService {
 			events.publishEvent(new RosterRequestsReceived(batchId));
 			log.info("Stored {} roster requests of team {} in season {}, batch {}", ids.size(), team.getId(), season.getId(), batchId);
 			return ids;
-		});
+		}, CHANGED);
 	}
 
 	/** Withdraws the open ones among the requests, if they belong to the actor's organisation, and returns their number. */
@@ -135,12 +136,12 @@ public class RosterRequestService {
 				log.info("Withdrew roster request {}", request.getId());
 			}
 			return withdrawn.size();
-		});
+		}, CHANGED);
 	}
 
 	/** Locks the season, so that no other sending, decision or deletion runs beside this one, and checks the actor again. */
 	private Season admit(RosterActor actor) {
-		var season = transfers.lockSeason(actor.seasonId());
+		var season = transfers.lockSeason(actor.seasonId(), CHANGED);
 		access.recheckRoster(actor);
 		return season;
 	}

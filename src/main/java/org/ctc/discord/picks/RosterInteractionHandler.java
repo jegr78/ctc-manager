@@ -167,7 +167,15 @@ public class RosterInteractionHandler implements PickGatewayInteractionHandler {
     }
 
     private void withdraw(Session session, List<PickGatewayModal.Option> chosen, PickGatewayResponse.Continuation reply) {
-        int withdrawn = requests.withdraw(session.actor, chosen.stream().map(option -> UUID.fromString(option.value())).collect(Collectors.toSet()));
+        int withdrawn;
+        try {
+            withdrawn = requests.withdraw(session.actor, chosen.stream().map(option -> UUID.fromString(option.value())).collect(Collectors.toSet()));
+        } catch (RetryLaterException later) {
+            throw later;
+        } catch (BusinessRuleException refused) {
+            overview(session, "Not withdrawn: " + escape(reason(refused)) + ".", reply);
+            return;
+        }
         String note = withdrawn == 0 ? "Nothing was withdrawn. The chosen requests are no longer open."
                 : counted(withdrawn, "request") + " withdrawn." + (withdrawn < chosen.size() ? " The others are no longer open." : "");
         overview(session, note, reply);

@@ -289,6 +289,23 @@ class RosterInteractionHandlerTest {
     }
 
     @Test
+    void givenTheRosterChangedWhileSaving_whenSentOrWithdrawn_thenTheOverviewSaysSo() {
+        // given
+        var open = request(ADD, "TNR_Pike", null, null);
+        show(List.of(falk, kolb), List.of(), List.of(open), List.of());
+        when(requests.send(any(), any(), any())).thenThrow(new BusinessRuleException("The roster changed while saving. Try again"));
+        when(requests.withdraw(any(), any())).thenThrow(new BusinessRuleException("The roster changed while saving. Try again"));
+        command();
+        choose("Remove driver", kolb);
+        // when / then
+        click("Send 1 change");
+        assertThat(plain()).endsWith("\n\nNot sent: The roster changed while saving. Try again.");
+        click("Withdraw request");
+        select(open.id().toString());
+        assertThat(plain()).startsWith("MRL").endsWith("\n\nNot withdrawn: The roster changed while saving. Try again.");
+    }
+
+    @Test
     void givenAChangedList_whenSentAgain_thenItHasAnotherId() {
         // given
         when(requests.send(any(), any(), any())).thenThrow(new BusinessRuleException("Refused"));
