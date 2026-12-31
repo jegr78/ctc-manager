@@ -56,7 +56,8 @@ class PickGatewayDispatcherTest {
     @ParameterizedTest
     @CsvSource({"picks, Picks are unavailable in this channel.",
             "incidents, Incident reporting is unavailable in this channel.",
-            "lineup, Lineups are unavailable in this channel."})
+            "lineup, Lineups are unavailable in this channel.",
+            "roster, Rosters are unavailable in this channel."})
     void givenDirectMessage_whenDispatching_thenDenyPrivatelyWithoutCallingFeature(String command, String wording) {
         // given
         dispatcher.start();
