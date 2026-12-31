@@ -122,7 +122,7 @@ Each delivery updates `CLAUDE.md`, `README.md`, `docs/operations/discord-integra
 
 ## Out of scope
 
-- Rendered image answers.
+- Rendered image answers. Since 2026-12-31 answers carry a card, see `2026-12-31-discord-stats-cards-design.md`.
 - Linking Discord users to drivers.
 - Comparing two drivers or teams.
 - Changes to how the website ranks drivers.
