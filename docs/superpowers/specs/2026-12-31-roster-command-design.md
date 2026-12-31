@@ -1,6 +1,6 @@
 # /roster: team managers maintain their drivers, management approves
 
-Status: decisions agreed with the owner on 2026-12-31. The points marked "call" are mine and open to correction.
+Status: approved by the owner on 2026-12-31. The points marked "call" were mine and are approved with it.
 
 ## Intent
 
