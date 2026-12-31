@@ -37,7 +37,7 @@ slow down the app.
 3. **Chosen by the owner:** send the stored Team Card files, and use a fixed CTC picture for drivers.
 
 The owner then asked which driver data goes where on the card. Reading (call): the CTC background is fixed, and name and
-figures are written onto it. Java 2D does that without a browser. A trial in the JRE base image took about 50 ms per card.
+figures are written onto it. Java 2D does that without a browser. A trial in the JRE base image took about 135 ms per card.
 
 ## Which Team Card
 
@@ -61,7 +61,9 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 
 ## Driver card
 
-1200 x 675 px, PNG, about 230 KB. Upper half of the mockup: a season. Lower half: alltime with long values.
+1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 540 KB. The owner chose the
+format and a stylised racing driver with a helmet in the background, and confirmed the figures. Left in the mockup: a
+season. Right: alltime with long values.
 
 ![Mockup of the driver card](assets/2026-12-31-driver-card-mockup.png)
 
@@ -69,16 +71,18 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 |---|---|---|---|
 | Top left | CTC logo, "DRIVER STATS" | fixed | |
 | Top right, yellow | season title or "ALLTIME" | `period` | |
-| Headline | PSN ID | `psnId` | |
+| Middle | driver with helmet and race suit, the same on every card | fixed | |
+| Over the shoulders, centred | PSN ID | `psnId` | |
 | Below it, grey | team of the season, alltime the last three and "+N" | `teams`, `moreTeams` | empty |
-| Yellow block, top | RANK, "of N" | `rank`, `ranked` | "-" |
-| Yellow block, bottom | POINTS | `points` | |
+| Yellow bar, left | RANK, "of N" | `rank`, `ranked` | "-" |
+| Yellow bar, right | POINTS | `points` | |
 | Grid, row 1 | RACES, WINS, PODIUMS, POLES | same names | 0 |
 | Grid, row 2 | FAST LAPS, BEST, AVERAGE, PTS / RACE | `fastestLaps`, `bestPosition`, `averagePosition`, `averagePoints` | "-" for BEST and AVERAGE |
-| Bottom line, grey | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
+| Bottom line, grey, centred | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
 
 - Call: the nickname is left out, because the card is about the PSN ID. It would fit in front of the teams.
-- Background, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
+- The driver is an own drawing without a face, a brand or a real helmet design.
+- Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
 - If the font lacks a character of the name or teams, or drawing fails, the answer goes out without the card. The font has every
