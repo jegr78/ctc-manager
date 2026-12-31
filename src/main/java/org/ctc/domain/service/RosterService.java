@@ -15,6 +15,7 @@ import org.ctc.domain.model.LineupSubmission;
 import org.ctc.domain.model.LineupSubmissionRevision;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
+import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
@@ -48,10 +49,22 @@ public class RosterService {
 
 	/** Why the driver cannot be removed now, empty if possible. */
 	public Optional<String> removalRefusal(SeasonDriver registration) {
+		return removalRefusal(registration, openSubmissions(registration));
+	}
+
+	/** {@link #removalRefusal(SeasonDriver)} for the channel of {@code team}, which must not learn what another team submitted. */
+	public Optional<String> removalRefusalForTeam(SeasonDriver registration, Team team) {
+		var submitted = openSubmissions(registration);
+		var own = submitted.stream().filter(submission -> submission.getTeam().getId().equals(team.getId())).toList();
+		return removalRefusal(registration, own).or(() -> submitted.isEmpty() ? Optional.empty()
+				: Optional.of(registration.getDriver().getPsnId() + " is in a lineup for an unfinished race. Take him out there first"));
+	}
+
+	private Optional<String> removalRefusal(SeasonDriver registration, List<LineupSubmission> submissions) {
 		var driver = registration.getDriver();
 		var stored = organisations.openStarts(registration.getSeason(), driver.getId(), registration.getTeam())
 				.stream().map(row -> new Fielded(row.getTeam(), row.getRace().getMatchday())).toList();
-		var submitted = openSubmissions(registration).stream()
+		var submitted = submissions.stream()
 				.map(submission -> new Fielded(submission.getTeam(), submission.getRace().getMatchday())).toList();
 		if (stored.isEmpty()) {
 			return DriverTransferService.describe(submitted.stream())

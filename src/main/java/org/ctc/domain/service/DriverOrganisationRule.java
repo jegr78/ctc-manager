@@ -73,8 +73,17 @@ public class DriverOrganisationRule {
 
 	/** The text of {@link #requireInAdmin(Season, Driver, Team, UUID)} for a registration, empty if it is allowed. */
 	public Optional<String> registrationRefusal(Season season, Driver driver, Team team) {
+		return registrationRefusal(season, driver, team, GUEST_HINT);
+	}
+
+	/** {@link #registrationRefusal(Season, Driver, Team)} without the hint at the guest start, which a team cannot enter. */
+	public Optional<String> registrationRefusalForTeam(Season season, Driver driver, Team team) {
+		return registrationRefusal(season, driver, team, "");
+	}
+
+	private Optional<String> registrationRefusal(Season season, Driver driver, Team team, String hint) {
 		var bound = boundTeams(season, driver.getId(), null);
-		return allows(season, bound, team) ? Optional.empty() : Optional.of(refusal(driver, bound, GUEST_HINT));
+		return allows(season, bound, team) ? Optional.empty() : Optional.of(refusal(driver, bound, hint));
 	}
 
 	/** {@link #require(Season, Driver, Team, UUID)} for several starts of one race, with the exception of {@link #refusals}. */

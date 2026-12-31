@@ -12,6 +12,9 @@ public interface RosterRequestRepository extends JpaRepository<RosterRequest, UU
 
 	List<RosterRequest> findBySeasonIdAndStatus(UUID seasonId, RosterRequestStatus status);
 
+	@EntityGraph(attributePaths = {"team", "driver"})
+	List<RosterRequest> findBySeasonId(UUID seasonId);
+
 	List<RosterRequest> findByBatchIdOrderByPosition(UUID batchId);
 
 	List<RosterRequest> findByDriverId(UUID driverId);
