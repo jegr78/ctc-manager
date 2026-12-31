@@ -3229,3 +3229,5 @@ table.race-summary-table { min-width: 1040px; }
     .driver-seasons tr { display: grid; padding: 8px 0; border-bottom: 1px solid var(--border); }
     .driver-seasons td { border-bottom: 0; padding: 4px 12px; }
 }
+
+.badge-active, .badge-inactive { white-space: nowrap; }
