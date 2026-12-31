@@ -1513,6 +1513,7 @@ tr:hover { background: var(--bg-hover); }
 .signup-submit { min-height: 48px; padding: 12px 28px; border: 1px solid var(--brand); border-radius: var(--radius-sm); background: var(--brand); color: var(--on-brand); font: inherit; font-weight: 600; cursor: pointer; }
 .signup-submit:hover { background: #ffe84d; }
 .signup-submit[aria-disabled="true"] { border-color: var(--border); background: var(--bg-hover); color: var(--text-dim); cursor: progress; }
+.signup-submit:disabled { border-color: var(--border); background: var(--bg-hover); color: var(--text-dim); cursor: not-allowed; }
 .signup-fields[inert] { opacity: .6; }
 .signup-done { display: grid; gap: 12px; justify-items: start; }
 .signup-done h2 { font-size: 24px; }

@@ -271,18 +271,49 @@ class SignupPageE2ETest extends PlaywrightConfig {
         assertThat(page.request().get(url("/signup/state")).status()).as("the application answers").isEqualTo(200);
     }
 
-    @Test
-    void givenPreviewOfTheWebsiteInTheAdmin_whenItBlocksConnections_thenSignupsAreUnavailableButTheFontsLoad() throws IOException {
+    @ParameterizedTest
+    @ValueSource(ints = {1440, 390})
+    void givenOpenSeason_whenPreviewingTheWebsiteInTheAdmin_thenTheFormShowsAndCannotBeSent(int width) throws IOException {
         // given
-        var snapshot = publication.capture(WEBSITE.directory());
+        open(true, Instant.parse("2094-01-31T20:00:00Z"));
+        tx.executeWithoutResult(status -> seasons.findById(season.getId()).orElseThrow().setRulebookUrl("https://docs.example.test/rules"));
+        browserOf(width);
 
         // when
-        page.navigate(url("/admin/site-preview/" + snapshot.id() + "/signup.html"));
+        preview();
 
         // then
-        assertThat(page.locator("#signup-state")).containsText(UNAVAILABLE);
-        assertThat(console).as("blocked by the policy of the preview").anyMatch(line -> line.contains("/signup/state") && line.contains("connect-src 'none'"));
+        assertThat(page.locator("h1")).hasText("Team signup " + season.title());
+        assertThat(page.locator("#signup-closes time")).hasAttribute("datetime", "2094-01-31T20:00:00Z");
+        assertThat(page.locator("#signup-rulebook a")).hasAttribute("href", "https://docs.example.test/rules");
+        assertThat(page.locator("#signup-form")).isVisible();
+        assertThat(page.locator("#signup-progress")).hasText("This is a preview. Signups can only be sent on the published website.");
+        assertThat(button("Sign up")).isDisabled();
         assertThat(page.evaluate("document.fonts.ready.then(fonts => [...fonts].map(font => font.status).join())")).as("fonts the preview embeds").isEqualTo("loaded");
+        assertNoSidewaysScrolling();
+        screenshot("form-preview", width);
+
+        // when
+        fill("Test Preview " + suffix, "P" + suffix);
+        page.locator("#team-name").press("Enter");
+
+        // then
+        assertThat(page.locator("#signup-done")).isHidden();
+        assertThat(console).as("no request leaves the preview").noneMatch(line -> line.contains("/signup"));
+        assertThat(signups.findBySeasonId(season.getId())).isEmpty();
+    }
+
+    @Test
+    void givenClosedSignups_whenPreviewingTheWebsiteInTheAdmin_thenItSaysSo() throws IOException {
+        // given
+        open(false, null);
+
+        // when
+        preview();
+
+        // then
+        assertThat(page.locator("#signup-state")).containsText("Signups are closed.");
+        assertThat(page.locator("#signup-form")).isHidden();
     }
 
     @ParameterizedTest
@@ -1179,6 +1210,10 @@ class SignupPageE2ETest extends PlaywrightConfig {
 
     private void assertNoSidewaysScrolling() {
         assertThat(page.evaluate("document.documentElement.scrollWidth <= innerWidth")).as("no horizontal scrolling").isEqualTo(true);
+    }
+
+    private void preview() throws IOException {
+        page.navigate(url("/admin/site-preview/" + publication.capture(WEBSITE.directory()).id() + "/signup.html"));
     }
 
     private void screenshot(String state, int width) {

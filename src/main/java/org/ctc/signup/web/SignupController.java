@@ -30,7 +30,7 @@ public class SignupController {
 
     @GetMapping(path = STATE, produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<SignupState> state() {
-        var state = signups.openSeason().map(SignupState::open).orElse(SignupState.CLOSED);
+        var state = SignupState.of(signups.openSeason());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(state);
     }
 

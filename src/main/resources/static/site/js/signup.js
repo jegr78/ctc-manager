@@ -33,6 +33,8 @@
     const logoInput = part('team-logo');
     const preview = part('signup-preview');
     const heading = title.textContent;
+    /** The admin's preview blocks requests, so its page carries the answer. */
+    const previewState = page.dataset.previewState;
     let season = '';
     let sending = false;
     let loading = false;
@@ -94,7 +96,7 @@
         showState('Checking whether signups are open…');
         let answer = null;
         try {
-            answer = await ask('/state', {}, STATE_LIMIT);
+            answer = previewState ? {ok: true, body: JSON.parse(previewState)} : await ask('/state', {}, STATE_LIMIT);
         } catch (noAnswer) {
             answer = null;
         }
@@ -559,5 +561,9 @@
     reload.addEventListener('click', load);
     form.addEventListener('submit', send);
     resetPeople();
+    if (previewState) {
+        submit.disabled = true;
+        progress.textContent = 'This is a preview. Signups can only be sent on the published website.';
+    }
     load();
 })();
