@@ -178,7 +178,7 @@ class RosterRequestServiceIT {
 	@EnumSource(State.class)
 	void givenAState_whenAskedForACollectiveDecision_thenOnlyHarmlessOnesAllowIt(State state) {
 		// when / then
-		assertThat(new Assessment(state, "", "", List.of()).collective()).isEqualTo(!Set.of(State.NEW_SIMILAR, State.MOVE,
+		assertThat(new Assessment(state, "", "", List.of(), null).collective()).isEqualTo(!Set.of(State.NEW_SIMILAR, State.MOVE,
 				State.REFUSED, State.DONE).contains(state));
 	}
 
@@ -204,7 +204,7 @@ class RosterRequestServiceIT {
 		var similar = assess(add("Kestrul" + id));
 
 		// then
-		assertThat(fresh).isEqualTo(new Assessment(State.NEW, fresh.token(), "new driver", List.of()));
+		assertThat(fresh).isEqualTo(new Assessment(State.NEW, fresh.token(), "new driver", List.of(), null));
 		assertThat(similar.state()).isEqualTo(State.NEW_SIMILAR);
 		assertThat(similar.text()).isEqualTo("new driver, but similar names exist");
 		assertThat(similar.similar()).extracting(DriverSearchService.Hit::driverId).containsExactly(driver.getId());

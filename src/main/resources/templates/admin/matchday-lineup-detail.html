@@ -18,6 +18,7 @@
         <div th:unless="${lineup.row.flags.isEmpty()}"><h3>Checks</h3><ul><li th:each="flag : ${lineup.row.flags}" th:text="${flag}"></li></ul></div>
         <div th:unless="${lineup.conflicts.isEmpty()}" class="field-error" role="alert"><p>Organisation overlap on this matchday:</p><ul><li th:each="conflict : ${lineup.conflicts}" th:text="${conflict}"></li></ul></div>
         <div th:unless="${lineup.warnings.isEmpty()}" class="alert alert-warning"><p>Drivers registered for another organisation:</p><ul><li th:each="warning : ${lineup.warnings}" th:text="${warning}"></li></ul></div>
+        <div th:unless="${lineup.rejections.isEmpty()}" class="alert alert-warning" data-testid="lineup-rejected-requests"><p>The team asked for these drivers in its roster:</p><ul><li th:each="rejection : ${lineup.rejections}" th:text="${rejection}"></li></ul></div>
         <div class="actions mt-md"><a class="btn btn-secondary" th:href="@{/admin/races/{id}/lineup(id=${lineup.row.raceId})}">Open race lineup editor</a><a class="btn btn-secondary" th:href="@{/admin/races/{id}(id=${lineup.row.raceId})}">Race workspace</a></div>
     </div>
     <div class="card" id="lineup-apply">

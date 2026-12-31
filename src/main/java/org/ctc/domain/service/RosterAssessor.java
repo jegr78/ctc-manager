@@ -3,13 +3,16 @@ package org.ctc.domain.service;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.dataimport.DriverMatchingService;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.RosterRequest;
 import org.ctc.domain.model.RosterRequestKind;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
@@ -20,6 +23,7 @@ import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.service.RosterAssessor.Assessment.State;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.function.SingletonSupplier;
 
 /** Says what a change to the roster of an organisation would do now. */
 @Service
@@ -42,8 +46,9 @@ public class RosterAssessor {
 	 * @param token   identifies the state, two equal tokens of one change mean the same effect
 	 * @param text    for REFUSED and DONE a sentence with the reason, otherwise a note to stand behind the change
 	 * @param similar the drivers a new one could be, only for NEW_SIMILAR
+	 * @param from    the ID of the team the driver leaves, only for MOVE
 	 */
-	public record Assessment(State state, String token, String text, List<DriverSearchService.Hit> similar) {
+	public record Assessment(State state, String token, String text, List<DriverSearchService.Hit> similar, UUID from) {
 		public enum State { FREE, NEW, NEW_SIMILAR, MOVE, BRING_BACK, DEREGISTER, DEACTIVATE, RENAME, REFUSED, DONE }
 
 		private static final EnumSet<State> SINGLE = EnumSet.of(State.NEW_SIMILAR, State.MOVE, State.REFUSED, State.DONE);
@@ -56,7 +61,14 @@ public class RosterAssessor {
 
 	/** The assessment for management, which names other teams and drivers. */
 	public Assessment assess(Season season, Team team, RosterChange change) {
-		return assess(season, team, change, false);
+		return assess(season, team, change, false, search::directory);
+	}
+
+	/** The assessments for management of several stored requests, by the ID of the request. */
+	public Map<UUID, Assessment> assessAll(List<RosterRequest> requests) {
+		var directory = SingletonSupplier.of(search::directory);
+		return requests.stream().collect(Collectors.toMap(RosterRequest::getId, request ->
+				assess(request.getSeason(), request.getTeam(), RosterChange.of(request), false, directory)));
 	}
 
 	/**
@@ -65,14 +77,14 @@ public class RosterAssessor {
 	 * @param team the team the channel is bound to, because only its own submitted lineups may be named
 	 */
 	public Assessment assessForTeam(Season season, Team team, RosterChange change) {
-		return assess(season, team, change, true);
+		return assess(season, team, change, true, search::directory);
 	}
 
-	private Assessment assess(Season season, Team team, RosterChange change, boolean forTeam) {
+	private Assessment assess(Season season, Team team, RosterChange change, boolean forTeam, Supplier<DriverSearchService.Directory> directory) {
 		boolean typed = change.kind() == RosterRequestKind.ADD && change.driverId() == null;
 		var driver = (typed ? matching.findExactDriver(change.psnId().strip())
 				: drivers.findById(change.driverId())).orElse(null);
-		if (driver == null) return typed ? newDriver(change.psnId()) : assessment(State.REFUSED, "This driver no longer exists");
+		if (driver == null) return typed ? newDriver(change.psnId(), directory) : assessment(State.REFUSED, "This driver no longer exists");
 		var registration = registrations.findBySeasonIdAndDriverId(season.getId(), driver.getId()).orElse(null);
 		boolean own = registration != null && organisations.sameEntrant(season, registration.getTeam(), team);
 		return switch (change.kind()) {
@@ -85,11 +97,11 @@ public class RosterAssessor {
 		};
 	}
 
-	private Assessment newDriver(String psnId) {
-		var similar = search.search(psnId).similar();
+	private Assessment newDriver(String psnId, Supplier<DriverSearchService.Directory> directory) {
+		var similar = search.search(psnId, directory).similar();
 		if (similar.isEmpty()) return assessment(State.NEW, "new driver");
 		var ids = similar.stream().map(DriverSearchService.Hit::driverId).sorted().toArray(UUID[]::new);
-		return new Assessment(State.NEW_SIMILAR, token(State.NEW_SIMILAR, ids), "new driver, but similar names exist", similar);
+		return new Assessment(State.NEW_SIMILAR, token(State.NEW_SIMILAR, ids), "new driver, but similar names exist", similar, null);
 	}
 
 	private Assessment add(Season season, Team team, Driver driver, SeasonDriver elsewhere, boolean forTeam) {
@@ -98,8 +110,8 @@ public class RosterAssessor {
 		if (refusal.isPresent()) return assessment(State.REFUSED, refusal.get(), driver.getId());
 		if (elsewhere == null) return assessment(State.FREE, "known driver " + driver.getPsnId() + " joins the roster", driver.getId());
 		var from = elsewhere.getTeam();
-		return assessment(State.MOVE, forTeam ? "management checks the change of team"
-				: driver.getPsnId() + " moves from " + from.getShortName() + " to " + mainTeam(season, team), driver.getId(), from.getId());
+		return new Assessment(State.MOVE, token(State.MOVE, driver.getId(), from.getId()), forTeam ? "management checks the change of team"
+				: driver.getPsnId() + " moves from " + from.getShortName() + " to " + mainTeam(season, team), List.of(), from.getId());
 	}
 
 	private Assessment bringBack(Driver driver, SeasonDriver registration) {
@@ -138,7 +150,7 @@ public class RosterAssessor {
 	}
 
 	private static Assessment assessment(State state, String text, UUID... subjects) {
-		return new Assessment(state, token(state, subjects), text, List.of());
+		return new Assessment(state, token(state, subjects), text, List.of(), null);
 	}
 
 	private static String token(State state, UUID... subjects) {

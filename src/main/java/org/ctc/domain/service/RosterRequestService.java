@@ -2,11 +2,13 @@ package org.ctc.domain.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.dataimport.DriverMatchingService;
@@ -67,6 +69,31 @@ public class RosterRequestService {
 		boolean sameDriver(Subject other) { return driverId != null && driverId.equals(other.driverId); }
 
 		boolean overlaps(Subject other) { return sameDriver(other) || psnId != null && psnId.equalsIgnoreCase(other.psnId); }
+	}
+
+	/** A driver of a lineup whom management did not want in the roster. */
+	public record RejectedAddition(String psnId, Instant decidedAt, String reason) {}
+
+	/** The drivers of the lineup whose latest decided request of the organisation to add or bring them back was rejected. */
+	@Transactional(readOnly = true)
+	public List<RejectedAddition> rejectedAdditions(Season season, Team team, LineupPayload lineup) {
+		var decided = ofOrganisation(requests.findBySeasonId(season.getId()), season, team).stream()
+				.filter(request -> request.getKind() == RosterRequestKind.ADD || request.getKind() == RosterRequestKind.BRING_BACK)
+				.filter(request -> request.getStatus() != RosterRequestStatus.OPEN && request.getStatus() != RosterRequestStatus.WITHDRAWN)
+				.sorted(Comparator.comparing(RosterRequest::getDecidedAt).reversed()).toList();
+		var subjects = subjects(decided);
+		var rejected = new ArrayList<RejectedAddition>();
+		for (var entry : lineup.entries()) {
+			var driver = new Subject(entry.driverId(), entry.proposed() ? entry.psnId() : null);
+			IntStream.range(0, decided.size()).filter(index -> driver.overlaps(subjects.get(index))).mapToObj(decided::get).findFirst()
+					.filter(latest -> latest.getStatus() == RosterRequestStatus.REJECTED)
+					.ifPresent(latest -> rejected.add(new RejectedAddition(currentPsnId(entry), latest.getDecidedAt(), latest.getReason())));
+		}
+		return rejected;
+	}
+
+	private String currentPsnId(LineupPayload.Entry entry) {
+		return entry.proposed() ? entry.psnId() : drivers.findById(entry.driverId()).map(Driver::getPsnId).orElse(entry.psnId());
 	}
 
 	/** The roster and the requests of the organisation. The caller has just authorised the actor, this does not check again. */

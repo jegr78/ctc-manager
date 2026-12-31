@@ -19,6 +19,9 @@ import org.ctc.domain.model.LineupPayload;
 import org.ctc.domain.model.LineupStatus;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.RosterRequest;
+import org.ctc.domain.model.RosterRequestKind;
+import org.ctc.domain.model.RosterRequestStatus;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.ctc.domain.service.PickSessionEpoch;
@@ -60,6 +63,7 @@ class MatchdayLineupControllerIT {
     @Autowired PlayoffRepository playoffs;
     @Autowired PlayoffMatchupRepository matchups;
     @Autowired LineupWindowEventRepository windows;
+    @Autowired RosterRequestRepository rosterRequests;
     @Autowired PlayoffService playoffService;
     @Autowired PlayoffSeedingService seeding;
     final List<UUID> driverIds = new ArrayList<>();
@@ -83,6 +87,7 @@ class MatchdayLineupControllerIT {
     void cleanUp() {
         tx.executeWithoutResult(status -> {
             raceLineups.deleteAll(raceLineups.findByRaceId(fixture.race().getId()));
+            rosterRequests.deleteAll(rosterRequests.findBySeasonId(fixture.season().getId()));
             helper.deleteSeasonCascade(seasons.findById(fixture.season().getId()).orElseThrow());
             seasons.flush();
             drivers.deleteAllById(driverIds);
@@ -368,6 +373,49 @@ class MatchdayLineupControllerIT {
         var page = page(get(detail()));
         // then
         assertThat(page.select("#correction-driver-0 option[selected]").eachAttr("value")).containsExactly(former.getId().toString());
+    }
+
+    @Test
+    void givenRejectedRosterRequests_whenOpeningTheLineup_thenNameThoseWithoutALaterApproval() throws Exception {
+        // given
+        var known = driver(fixture.homeTeam());
+        var approvedLater = driver(fixture.homeTeam());
+        var removalOnly = driver(fixture.homeTeam());
+        var ofAnotherTeam = driver(fixture.homeTeam());
+        request(fixture.homeTeam(), RosterRequestKind.ADD, known, null, RosterRequestStatus.APPROVED, 1);
+        request(fixture.homeTeam(), RosterRequestKind.ADD, known, null, RosterRequestStatus.REJECTED, 2);
+        request(fixture.homeTeam(), RosterRequestKind.BRING_BACK, known, null, RosterRequestStatus.WITHDRAWN, 3);
+        request(fixture.homeTeam(), RosterRequestKind.ADD, null, "Test_Rookie", RosterRequestStatus.REJECTED, 4);
+        request(fixture.homeTeam(), RosterRequestKind.ADD, approvedLater, null, RosterRequestStatus.REJECTED, 5);
+        request(fixture.homeTeam(), RosterRequestKind.ADD, approvedLater, null, RosterRequestStatus.APPROVED, 6);
+        request(fixture.homeTeam(), RosterRequestKind.REMOVE, removalOnly, null, RosterRequestStatus.REJECTED, 7);
+        request(fixture.awayTeam(), RosterRequestKind.ADD, ofAnotherTeam, null, RosterRequestStatus.REJECTED, 8);
+        correct(known(known), known(approvedLater), known(removalOnly), known(ofAnotherTeam), LineupPayload.Entry.proposal("test_rookie", null));
+        // when
+        var page = page(get(detail()));
+        // then
+        assertThat(page.select("[data-testid=lineup-rejected-requests] li").eachText()).containsExactly(
+                known.getPsnId() + ": roster request rejected on 2027-02-02: Test <reason> 2",
+                "test_rookie: roster request rejected on 2027-02-04: Test <reason> 4");
+        assertThat(page.select("#lineup-apply button[type=submit]")).as("it does not block").hasSize(1);
+    }
+
+    private void request(Team team, RosterRequestKind kind, Driver driver, String psnId, RosterRequestStatus status, int day) {
+        var request = new RosterRequest();
+        request.setSeason(fixture.season());
+        request.setTeam(team);
+        request.setKind(kind);
+        request.setDriver(driver);
+        request.setPsnId(psnId);
+        request.setBatchId(UUID.randomUUID());
+        request.setChannelId("200000000000000031");
+        request.setSubmittedBy("300000000000000031");
+        request.setSubmittedAt(Instant.parse("2027-01-31T18:00:00Z"));
+        request.setStatus(status);
+        request.setDecidedBy("300000000000000031");
+        request.setDecidedAt(Instant.parse("2027-02-0" + day + "T18:00:00Z"));
+        if (status == RosterRequestStatus.REJECTED) request.setReason("Test <reason> " + day);
+        rosterRequests.save(request);
     }
 
     private UUID registeredTeam(Driver driver) {

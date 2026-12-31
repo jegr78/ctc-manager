@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.admin.service.MatchdayPickAdminService;
+import org.ctc.admin.service.RosterRequestAdminService;
 import org.ctc.domain.model.Car;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.MatchdayPick;
@@ -16,6 +18,9 @@ import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.RaceLineup;
 import org.ctc.domain.model.RaceResult;
+import org.ctc.domain.model.RosterRequest;
+import org.ctc.domain.model.RosterRequestKind;
+import org.ctc.domain.model.RosterRequestStatus;
 import org.ctc.domain.model.SeasonFormat;
 import org.ctc.domain.model.Track;
 import org.ctc.domain.repository.CarRepository;
@@ -44,6 +49,7 @@ class ListQueryCountIT {
     @Autowired RaceService raceService;
     @Autowired TeamManagementService teamService;
     @Autowired MatchdayPickAdminService pickReview;
+    @Autowired RosterRequestAdminService rosterRequests;
     @Autowired TestHelper helper;
     @Autowired RaceRepository races;
     @Autowired RaceLineupRepository lineups;
@@ -126,6 +132,39 @@ class ListQueryCountIT {
                 .filteredOn(row -> row.seasonId().equals(fixture.season().getId())).hasSize(3 * matchdays));
         assertConstantStatements("pick review of a season", () -> assertThat(
                 pickReview.overview(fixture.season().getId(), null, null).rows()).hasSize(3 * matchdays));
+    }
+
+    @Test
+    void givenMoreDecidedRosterRequests_whenListingThem_thenTheStatementCountStays() {
+        // given
+        requestRosterChanges(1);
+        Runnable oneSeason = () -> assertThat(rosterRequests.page(fixture.season().getId()).decided()).isNotEmpty();
+        Runnable allSeasons = () -> assertThat(rosterRequests.page(null).decided()).isNotEmpty();
+        long season = statementsOf(oneSeason);
+        long all = statementsOf(allSeasons);
+
+        // when
+        for (int number = 2; number <= 4; number++) requestRosterChanges(number);
+
+        // then
+        assertThat(statementsOf(oneSeason)).as("SQL statements for the requests of a season").isEqualTo(season);
+        assertThat(statementsOf(allSeasons)).as("SQL statements for the requests of all seasons").isEqualTo(all);
+    }
+
+    private void requestRosterChanges(int number) {
+        var request = new RosterRequest();
+        request.setSeason(fixture.season());
+        request.setTeam(helper.createTeam("T-QC roster " + number, "T-QC-R" + number));
+        request.setKind(RosterRequestKind.ADD);
+        request.setDriver(driver("roster", number));
+        request.setBatchId(UUID.randomUUID());
+        request.setChannelId("200000000000000031");
+        request.setSubmittedBy("300000000000000031");
+        request.setSubmittedAt(Instant.parse("2027-02-01T18:00:00Z"));
+        request.setStatus(RosterRequestStatus.APPROVED);
+        request.setDecidedBy("test-admin");
+        request.setDecidedAt(Instant.parse("2027-02-02T18:00:00Z"));
+        entityManager.persist(request);
     }
 
     private void assertConstantStatements(String page, Runnable read) {
