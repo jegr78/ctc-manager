@@ -369,7 +369,7 @@ class RosterRequestControllerIT {
 
 		// then
 		assertThat(rows).hasSize(2);
-		assertThat(rows.getFirst()).contains("Rename " + other.getPsnId() + " to Zzz" + id, "Withdrawn", "Team member 300000000000000031", "01.02.2027 18:02 UTC");
+		assertThat(rows.getFirst()).contains("Rename " + other.getPsnId() + " to Zzz" + id, "Withdrawn", "team member 300000000000000031", "01.02.2027 18:02 UTC");
 		assertThat(rows.getLast()).contains("Add " + driver.getPsnId(), "Rejected", "test-admin", "Ask again later");
 	}
 

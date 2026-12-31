@@ -84,7 +84,7 @@ class SignupNotifierTest {
         var nonce = ArgumentCaptor.forClass(String.class);
         var content = ArgumentCaptor.forClass(String.class);
         verify(discord).createBotMessage(org.mockito.ArgumentMatchers.eq(CHANNEL), nonce.capture(), content.capture());
-        assertThat(content.getValue()).isEqualTo("New team signup: `Test Team` for 2091 | #1 | Test Season. Open signups: 3");
+        assertThat(content.getValue()).isEqualTo("New team signup: `Test Team` for Test Season (2091). Open signups: 3");
         assertThat(nonce.getValue()).as("Discord takes at most 25 characters").hasSizeLessThanOrEqualTo(25);
         var bits = ByteBuffer.wrap(Base64.getUrlDecoder().decode(nonce.getValue()));
         assertThat(new UUID(bits.getLong(), bits.getLong())).isEqualTo(id);

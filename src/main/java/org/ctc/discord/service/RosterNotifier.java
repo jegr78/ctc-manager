@@ -88,7 +88,7 @@ public class RosterNotifier {
         var sent = requests.findByBatchIdOrderByPosition(batchId);
         if (sent.isEmpty()) return List.of();
         var first = sent.getFirst();
-        String content = "New roster requests: `" + first.getTeam().getShortName().replace('`', '\'') + "` for " + first.getSeason().getDisplayLabel()
+        String content = "New roster requests: `" + first.getTeam().getShortName().replace('`', '\'') + "` for " + first.getSeason().title()
                 + ", " + sent.size() + (sent.size() == 1 ? " change" : " changes")
                 + ". Open roster requests: " + requests.countByStatus(RosterRequestStatus.OPEN);
         return List.of(new Notice(subject, BackgroundNotices.nonce(batchId), config.getSignupChannelId(), content));

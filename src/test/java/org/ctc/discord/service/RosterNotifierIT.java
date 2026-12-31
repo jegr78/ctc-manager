@@ -214,7 +214,7 @@ class RosterNotifierIT {
     }
 
     private String managementText(String changes) {
-        return "New roster requests: `%s` for %s, %s. Open roster requests: %d".formatted(main.getShortName(), season.getDisplayLabel(), changes,
+        return "New roster requests: `%s` for %s, %s. Open roster requests: %d".formatted(main.getShortName(), season.title(), changes,
                 requests.countByStatus(RosterRequestStatus.OPEN));
     }
 
