@@ -65,14 +65,19 @@ const clear={clearcoat:1,clearcoatRoughness:.05};
 head.add(patch((u,v)=>surf(A0+u*2*Math.PI,v),360,180,new T.MeshPhysicalMaterial({map:paint,roughness:.3,metalness:.25,...clear,side:T.DoubleSide})));
 // visor
 const lerp=(a,b,t)=>a+(b-a)*t,VA=71*D;
-const vt=a=>{const k=Math.abs(a)/VA;return .50-.07*k*k-.12*Math.pow(k,8)},vb=a=>{const k=Math.abs(a)/VA;return -.27+.06*k*k+.17*Math.pow(k,8)};
+const vt=a=>{const k=Math.abs(a)/VA;return .50-.07*k*k-.05*Math.pow(k,8)},vb=a=>{const k=Math.abs(a)/VA;return -.27+.06*k*k+.17*Math.pow(k,8)};
 const vis=(o,grow)=>(u,v)=>{const a=lerp(-VA-grow,VA+grow,u),q=Math.max(-VA,Math.min(VA,a));return surf(a,sOfY(lerp(vb(q)-grow*1.0,vt(q)+grow*1.0,v)),o)};
 const rubber=new T.MeshStandardMaterial({color:0x060607,roughness:.7,side:T.DoubleSide});
 head.add(patch(vis(.008,.045),160,24,rubber));
 head.add(patch(vis(.03,0),200,40,new T.MeshPhysicalMaterial({color:0x4c4c55,roughness:.09,metalness:.95,...clear,side:T.DoubleSide})));
-// tear-off strip with lettering
-const strip=canvas(4096,300,(g,w,h)=>{g.fillStyle='#08080a';g.fillRect(0,0,w,h);g.fillStyle='#b9b9c0';g.fillRect(0,h-14,w,14);g.fillStyle='#f2f2f4';g.drawImage(logo,w*.505,42,196,196);g.font='150px C';g.textBaseline='middle';g.textAlign='center';g.letterSpacing='10px';g.fillText('COMMUNITY TEAM CUP',w*.745,h/2-2,w*.36)});
-head.add(patch((u,v)=>{const a=lerp(-VA,VA,u);return surf(a,sOfY(lerp(vt(a)-.2*(1-.45*Math.pow(Math.abs(a)/VA,6)),vt(a)+.012,v)),.037)},200,10,new T.MeshPhysicalMaterial({map:strip,roughness:.75,envMapIntensity:.4,side:T.DoubleSide})));
+// tear-off strip with lettering, laid out along the real length of the visor so the letters keep their shape
+const SH=.215,HX=.94,HY=1.1,HZ=.98,mid=a=>{const p=surf(a,sOfY(vt(a)-SH/2+.012),.037);return new T.Vector3(p.x*HX,p.y*HY,p.z*HZ)};
+const arc=[0],N=800,ang=i=>lerp(-VA,VA,i/N);for(let i=1;i<=N;i++)arc.push(arc[i-1]+mid(ang(i)).distanceTo(mid(ang(i-1))));
+const LEN=arc[N],aAt=u=>{const t=u*LEN;let i=1;while(i<N&&arc[i]<t)i++;return ang(i-1+(t-arc[i-1])/(arc[i]-arc[i-1]))},uAt=a=>arc[Math.round((a+VA)/(2*VA)*N)]/LEN;
+const strip=canvas(Math.round(320*LEN/(SH*HY)),320,(g,w,h)=>{g.fillStyle='#08080a';g.fillRect(0,0,w,h);g.fillStyle='#b9b9c0';g.fillRect(0,h-14,w,14);
+ const from=w*uAt(-3*D),to=w*uAt(67*D),txt='COMMUNITY TEAM CUP',cy=(h-14)/2;let f=190,ls,tw;do{f-=2;g.font=f+'px C';ls=f*.03;g.letterSpacing=ls+'px';tw=g.measureText(txt).width-ls;}while(tw>to-from);
+ const x=from+(to-from-tw)/2;g.fillStyle='#f2f2f4';g.textAlign='left';g.textBaseline='alphabetic';const m=g.measureText('C');g.fillText(txt,x,cy+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);console.log('STRIP',w,f,Math.round(tw))});
+head.add(patch((u,v)=>{const a=aAt(u);return surf(a,sOfY(lerp(vt(a)+.012-SH,vt(a)+.012,v)),.037)},260,10,new T.MeshPhysicalMaterial({map:strip,roughness:.75,envMapIntensity:.2,side:T.DoubleSide})));
 // parts seated on the surface
 const seat=(m,a,y,o,roll=0)=>{const s=sOfY(y),p=surf(a,s,o),e=.01,n=new T.Vector3().crossVectors(surf(a+e,s).sub(surf(a-e,s)),surf(a,s+e).sub(surf(a,s-e))).normalize();const g=new T.Group();g.position.copy(p);g.lookAt(p.clone().add(n));g.add(m);m.rotation.z=roll;head.add(g);return g};
 const ext=(sh,d,mat,b=.018)=>{const m=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:d,bevelEnabled:true,bevelSize:b,bevelThickness:b,bevelSegments:4,curveSegments:32}),mat);m.castShadow=m.receiveShadow=true;return m};
