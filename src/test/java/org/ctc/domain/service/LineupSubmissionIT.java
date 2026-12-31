@@ -494,12 +494,9 @@ class LineupSubmissionIT {
     void givenADriverRegisteredForTheSuccessor_whenApplyingForTheReplacedTeam_thenHisRegistrationStays() {
         // given
         UUID driver = driverIds.getFirst(), successor = otherOpponent;
-        tx.executeWithoutResult(status -> {
-            var entrants = seasons.findById(seasonId).orElseThrow().getSeasonTeams().stream()
-                    .collect(java.util.stream.Collectors.toMap(row -> row.getTeam().getId(), row -> row));
-            entrants.get(first).setSuccessor(entrants.get(successor));
-            seasonDrivers.findBySeasonIdAndDriverId(seasonId, driver).orElseThrow().setTeam(teams.findById(successor).orElseThrow());
-        });
+        replace(first, successor);
+        tx.executeWithoutResult(status -> seasonDrivers.findBySeasonIdAndDriverId(seasonId, driver).orElseThrow()
+                .setTeam(teams.findById(successor).orElseThrow()));
         var receipt = correct(firstRace, first, entry(driver));
         // when
         apply(firstRace, first, receipt, Map.of(), Map.of(driver, successor));
@@ -785,6 +782,35 @@ class LineupSubmissionIT {
     }
 
     @Test
+    void givenADriverRegisteredForTheReplacedTeam_whenTheSuccessorAppliedHim_thenItsListOffersHimWhileHeIsInTheRoster() {
+        // given
+        UUID driver = driverIds.get(7), replaced = opponent, successor = otherOpponent;
+        replace(replaced, successor);
+        var receipt = correct(secondRace, successor, entry(driver));
+        // when
+        apply(secondRace, successor, receipt, Map.of(), Map.of());
+        // then
+        assertThat(registeredTeam(driver)).as("his registration stays").isEqualTo(replaced);
+        assertThat(choices(secondRace, successor)).extracting(choice -> choice.driverId()).containsExactly(driver);
+        // when
+        leaveRoster(driver);
+        // then
+        assertThat(choices(secondRace, successor)).as("after he left the roster").isEmpty();
+    }
+
+    @Test
+    void givenAFormerDriverOfTheReplacedTeam_whenAnUnappliedLineupOfTheSuccessorNamesHim_thenLeaveHimOut() {
+        // given
+        UUID former = driverIds.get(7);
+        replace(opponent, otherOpponent);
+        leaveRoster(former);
+        // when
+        correct(secondRace, otherOpponent, entry(former));
+        // then
+        assertThat(choices(secondRace, otherOpponent)).isEmpty();
+    }
+
+    @Test
     void givenAFormerDriver_whenHisLineupIsSubmittedAndApplied_thenHeIsInTheRosterAgain() {
         // given
         open(firstRace);
@@ -854,6 +880,14 @@ class LineupSubmissionIT {
         UUID driver = helper.createDriver(name, name).getId();
         driverIds.add(driver);
         return driver;
+    }
+
+    private void replace(UUID replaced, UUID successor) {
+        tx.executeWithoutResult(status -> {
+            var entrants = seasons.findById(seasonId).orElseThrow().getSeasonTeams().stream()
+                    .collect(java.util.stream.Collectors.toMap(row -> row.getTeam().getId(), row -> row));
+            entrants.get(replaced).setSuccessor(entrants.get(successor));
+        });
     }
 
     private void leaveRoster(UUID... former) {

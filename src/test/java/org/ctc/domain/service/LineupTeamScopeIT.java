@@ -294,6 +294,30 @@ class LineupTeamScopeIT {
 				.singleElement().asString().startsWith(sisterDriver.getPsnId());
 	}
 
+	@Test
+	void givenAReplacedTeamAgainstItsSuccessor_whenTheDiscordLineupLoads_thenEachSideOffersItsOwnDriversOnly() {
+		// given
+		var successor = helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id);
+		race = helper.createRace(matchday, helper.createMatch(matchday, rival, successor));
+		var joined = replace(rival, successor);
+
+		// when / then
+		assertThat(targets.choices(reloadedRace(), rival)).as("replaced team").extracting(choice -> choice.driverId()).containsExactly(rivalDriver.getId());
+		assertThat(targets.choices(reloadedRace(), successor)).as("successor").extracting(choice -> choice.driverId()).containsExactly(joined.getId());
+	}
+
+	@Test
+	void givenASisterOfTheReplacedTeamAsOpponent_whenTheDiscordLineupLoads_thenTheSuccessorIsNotOfferedItsOrganisation() {
+		// given
+		var successor = helper.createTeam("Test Scope Successor " + id, "Test_SN_" + id);
+		race = helper.createRace(matchday, helper.createMatch(matchday, successor, sister));
+		helper.createSeasonDriver(season, helper.createDriver("Test_Scope_" + id + "_1", "Test Scope One"), racing);
+		var joined = replace(racing, successor);
+
+		// when / then
+		assertThat(targets.choices(reloadedRace(), successor)).extracting(choice -> choice.driverId()).containsExactly(joined.getId());
+	}
+
 	private Driver replace(Team replaced, Team successor) {
 		return replace(replaced, successor, successor);
 	}
