@@ -150,7 +150,8 @@ public class LineupTargetService {
      * The registered drivers of the organisation, of the teams that replaced the fielding one or were replaced by it, and
      * of the replacing team's organisation, and everybody in a latest lineup of one of these teams this season that is not
      * applied, unless he raced for another organisation. Missing are drivers who left the roster, a replaced or replacing
-     * team of the opponent's organisation, and lineups submitted against the team, its successor or a team it replaced.
+     * team of the opponent's organisation, and lineups submitted against the team, its successor, a team it
+     * replaced or, by another organisation, a sister team.
      */
     public List<LineupChoice> choices(Race race, Team team) {
         var season = race.getMatchday().getSeason();
@@ -194,12 +195,17 @@ public class LineupTargetService {
                         .map(entry -> LineupChoice.of(entry, "new driver"))).toList();
     }
 
-    /** Whether another team submitted this lineup against the team, its successor or a team it replaced, which must stay secret. */
+    /**
+     * Whether another team submitted this lineup against the team, its successor or a team it replaced, or another
+     * organisation submitted it against a sister team. It must stay secret.
+     */
     private static boolean opposing(Season season, LineupSubmission submission, Team team) {
-        var submitter = submission.getTeam().getId();
+        var submitter = submission.getTeam();
+        if (submitter.getId().equals(team.getId())) return false;
         var active = season.activeTeam(team).getId();
-        return !submitter.equals(team.getId()) && participants(submission.getRace()).stream()
-                .anyMatch(side -> !side.getId().equals(submitter) && season.activeTeam(side).getId().equals(active));
+        boolean foreign = !LineupTargetRules.sameOrganisation(submitter, team);
+        return participants(submission.getRace()).stream().filter(side -> !side.getId().equals(submitter.getId()))
+                .anyMatch(side -> season.activeTeam(side).getId().equals(active) || foreign && LineupTargetRules.sameOrganisation(side, team));
     }
 
     public LineupTarget target(Race race, Team team, LineupSubmission submission) {

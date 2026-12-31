@@ -361,6 +361,27 @@ class LineupTeamScopeIT {
 		assertThat(choices).extracting(LineupChoice::psnId).containsAll(open).doesNotContainAnyElementsOf(secret);
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void givenAReplacementBetweenOrganisations_whenEitherSideListsChoices_thenLineupsAgainstItsSisterTeamStayHidden(boolean successorLists) {
+		// given
+		var organisation = helper.createTeam("Test Scope Other " + id, "Test_SX_" + id);
+		var successor = helper.createSubTeam("Test Scope Other One " + id, "Test_X1_" + id, organisation);
+		var successorSister = helper.createSubTeam("Test Scope Other Two " + id, "Test_X2_" + id, organisation);
+		var lister = successorLists ? successor : racing;
+		var submitter = successorLists ? racing : successorSister;
+		var opponent = successorLists ? successorSister : sister;
+		race = helper.createRace(matchday, helper.createMatch(matchday, lister, rival));
+		var secret = submit(helper.createRace(matchday, helper.createMatch(matchday, submitter, opponent)), submitter, "Secret");
+		replace(racing, successor);
+
+		// when
+		var choices = targets.choices(reloadedRace(), lister);
+
+		// then
+		assertThat(choices).extracting(LineupChoice::psnId).doesNotContainAnyElementsOf(secret);
+	}
+
 	/** Submits an unregistered driver and a proposal and returns their PSN IDs. */
 	private List<String> submit(Race target, Team team, String name) {
 		var unregistered = helper.createDriver("Test_" + name + "_" + id, "Test Scope " + name);
