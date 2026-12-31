@@ -15,6 +15,9 @@ import org.ctc.domain.model.RosterRequestStatus;
  */
 public record RosterRequestFilter(UUID seasonId, RosterRequestStatus status, UUID teamId, String page) {
 
+	/** Far beyond any real page and small enough for the row offset of the database query. */
+	private static final int MAX_PAGE = 1_000_000;
+
 	public static RosterRequestFilter ofSeason(UUID seasonId) {
 		return new RosterRequestFilter(seasonId, null, null, null);
 	}
@@ -30,7 +33,7 @@ public record RosterRequestFilter(UUID seasonId, RosterRequestStatus status, UUI
 	/** The first page for anything that is no page number. */
 	public int pageNumber() {
 		try {
-			return page == null ? 0 : Math.max(0, Integer.parseInt(page));
+			return page == null ? 0 : Math.clamp(Integer.parseInt(page), 0, MAX_PAGE);
 		} catch (NumberFormatException invalid) {
 			return 0;
 		}

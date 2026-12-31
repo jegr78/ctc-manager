@@ -17,10 +17,7 @@
             <label for="status">Decided: status</label>
             <select id="status" name="status">
                 <option value="">All</option>
-                <option value="APPROVED" th:selected="${page.filter.status?.name() == 'APPROVED'}">Approved</option>
-                <option value="REJECTED" th:selected="${page.filter.status?.name() == 'REJECTED'}">Rejected</option>
-                <option value="WITHDRAWN" th:selected="${page.filter.status?.name() == 'WITHDRAWN'}">Withdrawn</option>
-                <option value="CLOSED" th:selected="${page.filter.status?.name() == 'CLOSED'}">Closed</option>
+                <option th:each="status : ${page.statuses}" th:value="${status.value}" th:text="${status.label}" th:selected="${status.value == page.filter.status}"></option>
             </select>
         </div>
         <div class="form-group form-group--inline">
@@ -110,10 +107,8 @@
         <div th:if="${page.decided.totalPages > 1}" class="pagination pagination-bar" role="navigation" aria-label="Decided requests pagination">
             <span class="text-dim" th:text="|${page.decided.totalElements} requests — Page ${page.decided.number + 1} of ${page.decided.totalPages}|"></span>
             <div class="actions">
-                <a th:unless="${page.decided.first}" class="btn btn-secondary btn-sm"
-                   th:href="@{/admin/roster-requests#decided-requests(seasonId=${page.filter.seasonId ?: ''},status=${page.filter.status ?: ''},teamId=${page.filter.teamId ?: ''},page=${page.decided.number - 1})}">Previous</a>
-                <a th:unless="${page.decided.last}" class="btn btn-secondary btn-sm"
-                   th:href="@{/admin/roster-requests#decided-requests(seasonId=${page.filter.seasonId ?: ''},status=${page.filter.status ?: ''},teamId=${page.filter.teamId ?: ''},page=${page.decided.number + 1})}">Next</a>
+                <a th:unless="${page.decided.first}" class="btn btn-secondary btn-sm" th:href="@{${page.previousPage()}}">Previous</a>
+                <a th:unless="${page.decided.last}" class="btn btn-secondary btn-sm" th:href="@{${page.nextPage()}}">Next</a>
             </div>
         </div>
     </div>

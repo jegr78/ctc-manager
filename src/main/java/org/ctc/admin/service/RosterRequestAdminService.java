@@ -33,6 +33,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /** Prepares the page of the roster requests and forwards its decisions. */
 @Service
@@ -41,6 +42,9 @@ public class RosterRequestAdminService {
 
 	private static final int DECIDED_PER_PAGE = 10;
 	private static final Sort NEWEST_DECISION = Sort.by(Sort.Direction.DESC, "decidedAt", "id");
+	private static final List<StatusChoice> STATUSES = List.of(new StatusChoice(RosterRequestStatus.APPROVED, "Approved"),
+			new StatusChoice(RosterRequestStatus.REJECTED, "Rejected"), new StatusChoice(RosterRequestStatus.WITHDRAWN, "Withdrawn"),
+			new StatusChoice(RosterRequestStatus.CLOSED, "Closed"));
 
 	private final RosterRequestRepository requests;
 	private final DriverRepository drivers;
@@ -52,10 +56,12 @@ public class RosterRequestAdminService {
 	/**
 	 * What the page shows.
 	 *
-	 * @param filter the filter with the page of the decided requests that is really shown
-	 * @param teams  the teams the decided requests can be filtered by
+	 * @param filter   the filter with the page of the decided requests that is really shown
+	 * @param teams    the teams the decided requests can be filtered by
+	 * @param statuses the statuses the decided requests can be filtered by
 	 */
-	public record Overview(RosterRequestFilter filter, String generation, List<Group> groups, Page<Decided> decided, List<TeamChoice> teams) {
+	public record Overview(RosterRequestFilter filter, String generation, List<Group> groups, Page<Decided> decided, List<TeamChoice> teams,
+	                       List<StatusChoice> statuses) {
 		public int openCount() { return groups.stream().mapToInt(group -> group.items().size()).sum(); }
 
 		public boolean selectable() { return groups.stream().flatMap(group -> group.items().stream()).anyMatch(Item::collective); }
@@ -63,12 +69,25 @@ public class RosterRequestAdminService {
 		public boolean shows(UUID requestId) {
 			return groups.stream().flatMap(group -> group.items().stream()).anyMatch(item -> item.id().equals(requestId));
 		}
+
+		/** The address of the previous page of the decided requests. */
+		public String previousPage() { return address(filter.pageNumber() - 1); }
+
+		public String nextPage() { return address(filter.pageNumber() + 1); }
+
+		private String address(int page) {
+			var address = UriComponentsBuilder.fromPath("/admin/roster-requests").fragment("decided-requests");
+			filter.withPage(page).parameters().forEach(address::queryParam);
+			return address.toUriString();
+		}
 	}
 
 	/** The open requests of one team in one season. */
 	public record Group(String title, List<Item> items) {}
 
 	public record TeamChoice(UUID id, String label) {}
+
+	public record StatusChoice(RosterRequestStatus value, String label) {}
 
 	public record DriverChoice(String value, String label) {}
 
@@ -124,7 +143,7 @@ public class RosterRequestAdminService {
 				group.stream().map(request -> {
 					boolean refused = request.getId().equals(refusedId);
 					return item(request, assessments.get(request.getId()), known, refused ? submitted : new RosterDecisionForm(), refused ? refusal : null);
-				}).toList())).toList(), decided.map(RosterRequestAdminService::decided), teams);
+				}).toList())).toList(), decided.map(RosterRequestAdminService::decided), teams, STATUSES);
 	}
 
 	/** The asked page of the decided requests, or the last one if there are fewer. */
@@ -199,13 +218,7 @@ public class RosterRequestAdminService {
 	}
 
 	private static Decided decided(RosterRequest request) {
-		String status = switch (request.getStatus()) {
-			case OPEN -> "Open";
-			case APPROVED -> "Approved";
-			case REJECTED -> "Rejected";
-			case WITHDRAWN -> "Withdrawn";
-			case CLOSED -> "Closed";
-		};
+		String status = STATUSES.stream().filter(choice -> choice.value() == request.getStatus()).findFirst().orElseThrow().label();
 		boolean byTeam = request.getStatus() == RosterRequestStatus.WITHDRAWN;
 		return new Decided(title(request), request.getTeam().getShortName(), request.getSeason().getDisplayLabel(), status,
 				(byTeam ? "Team member " : "") + request.getDecidedBy(), request.getDecidedAt(), request.getReason());

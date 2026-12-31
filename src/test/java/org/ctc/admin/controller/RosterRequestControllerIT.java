@@ -391,8 +391,11 @@ class RosterRequestControllerIT {
 			assertThat(page.select("#decided-requests").text()).isEqualTo("Decided (23)");
 			assertThat(item(page, open)).as("open requests on every page").isNotNull();
 			assertThat(page.select("#seasonId option[selected]").val()).isEqualTo(season.getId().toString());
-			assertThat(page.select(".pagination-bar a").eachAttr("href")).allMatch(link -> link.endsWith("#decided-requests"));
 		}
+		assertThat(first.select(".pagination-bar a").eachAttr("href")).containsExactly(url() + "&page=1#decided-requests");
+		assertThat(second.select(".pagination-bar a").eachAttr("href")).containsExactly(url() + "#decided-requests", url() + "&page=2#decided-requests");
+		assertThat(page(get("/admin/roster-requests").param("seasonId", "")).select(".pagination-bar a").eachAttr("href"))
+				.as("an empty season means all of them").containsExactly("/admin/roster-requests?seasonId=&page=1#decided-requests");
 		assertThat(second.select(".pagination-bar").text()).contains("23 requests", "Page 2 of 3");
 		assertThat(first.select(".pagination-bar a").eachText()).containsExactly("Next");
 		assertThat(third.select(".pagination-bar a").eachText()).containsExactly("Previous");
@@ -418,7 +421,9 @@ class RosterRequestControllerIT {
 		for (int number = 1; number <= 12; number++) decided(main, number, RosterRequestStatus.APPROVED);
 
 		// when / then
-		assertThat(titles(numbered("99"))).as("the last page").containsExactlyElementsOf(names(2, 1));
+		for (var tooHigh : List.of("99", "2147483647")) {
+			assertThat(titles(numbered(tooHigh))).as("the last page for '%s'", tooHigh).containsExactlyElementsOf(names(2, 1));
+		}
 		for (var invalid : List.of("-1", "abc", "", "99999999999")) {
 			assertThat(titles(numbered(invalid))).as("page '%s'", invalid).containsExactlyElementsOf(names(12, 3));
 		}
