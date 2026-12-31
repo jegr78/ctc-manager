@@ -92,7 +92,7 @@ season. Right: alltime with long values.
   two screws, roof vents. Pose and mood follow the Gran Turismo Sport key visual the owner named: head slightly
   bowed, thin white lines, a chequered flag, hard light from behind. It must still read as a racing helmet at first glance
   (owner): light panels set off the dark visor, the chin protrudes, the back is round. None of its logos or brands is
-  used, and the CTC colours stay. It carries the CTC logo on side and forehead and "COMMUNITY TEAM
+  used, and the CTC colours stay. It carries the CTC logo on the side only, none on top (owner), and "COMMUNITY TEAM
   CUP" on the visor strip (owner). A head and neck restraint sits behind the helmet and on the shoulders, with tethers and
   belts (owner). The figure stays in the background: black and grey, no yellow, over the whole height.
 - The drafts are in `assets/driver-card/`: `helmet.html` draws `fig.png` with three.js 0.170.0 in a browser, `background.html`

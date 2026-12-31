@@ -45,11 +45,11 @@ const paint=canvas(6144,3072,(g,w,h)=>{const X=a=>U(a)*w,Y=y=>h*(1-sOfY(y));
  const line=(ps,wd,c)=>{for(const m of[1,-1]){g.beginPath();spline(ps.map(([a,y])=>[a*m,y])).forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.lineWidth=wd;g.strokeStyle=c;g.lineCap='round';g.stroke()}};
  const Wt='#f0f0f3';
  const L='#b4b4bc',M='#5a5a63';
- band([[0,1.12],[60,1.1],[120,1.1],[180,1.1]],[[0,.74],[45,.86],[95,.80],[140,.62],[180,.54]],'#303036',null);
+ band([[0,1.12],[60,1.1],[120,1.1],[180,1.1]],[[0,.84],[45,.86],[95,.80],[140,.62],[180,.54]],'#303036',null);
  g.save();for(let i=0;i<22000;i++){const a=Math.random()*358-179,y=.62+Math.random()*.48,[x,yy]=pt(a,y);g.fillStyle=Math.random()<.5?'rgba(190,190,200,.16)':'rgba(10,10,12,.3)';g.fillRect(x,yy,5,5)}g.restore();
  band([[52,.66],[74,.78],[100,.74],[138,.56],[180,.48]],[[52,.655],[74,.66],[100,.52],[138,.24],[180,.12]],L,Wt);
  band([[60,.60],[78,.59],[100,.455],[138,.17],[180,.05]],[[60,.595],[78,.555],[100,.41],[138,.11],[180,-.02]],M,null);
- line([[0,.80],[45,.92],[95,.86],[140,.68],[180,.60]],7,Wt);
+ line([[0,.90],[45,.92],[95,.86],[140,.68],[180,.60]],7,Wt);
  band([[0,-.38],[34,-.44],[66,-.42],[92,-.32],[124,-.10],[150,.12]],[[0,-.74],[34,-.82],[66,-.74],[92,-.57],[124,-.25],[150,.10]],L,Wt);
  line([[0,-.80],[34,-.88],[66,-.80],[92,-.63],[124,-.31],[155,.05]],12,'#9a9aa3');line([[0,-.85],[34,-.93],[66,-.85],[92,-.68],[124,-.36],[155,.0]],5,'#77777f');
  for(const m of[1,-1])for(let c=0;c<7;c++)for(let q=0;q<3;q++){if((c+q)%2)continue;const f=(cc,qq)=>{const a=10+cc*6+qq*2.4,t=cc/7;return pt(m*a,lerp0(.60+.06*t,.75+.08*t,qq/3))};
@@ -59,7 +59,6 @@ const paint=canvas(6144,3072,(g,w,h)=>{const X=a=>U(a)*w,Y=y=>h*(1-sOfY(y));
  // logo, both sides and forehead. aspect corrects the cylinder mapping
  const put=(a,y,r,asp,txt)=>{const [x,yy]=pt(a,y);g.save();g.translate(x,yy);g.scale(asp,1);g.drawImage(logo,-r,-r,2*r,2*r);g.restore()};
  for(const a of[111,-111])put(a,.0,205,1.12);
- put(0,.95,105,1.25);
 });
 const clear={clearcoat:1,clearcoatRoughness:.05};
 head.add(patch((u,v)=>surf(A0+u*2*Math.PI,v),360,180,new T.MeshPhysicalMaterial({map:paint,roughness:.3,metalness:.25,...clear,side:T.DoubleSide})));
@@ -90,7 +89,7 @@ for(const m of[1,-1]){
  seat(disk(.024,.115,rubber),m*71*D,.145,.06);seat(disk(.024,.115,rubber),m*82*D,.105,.06);
  seat(disk(.125,.035,metal),m*106*D,-.62,.03);seat(disk(.082,.06,plastic),m*106*D,-.62,.03);seat(disk(.035,.075,metal),m*106*D,-.62,.03);
  seat(disk(.075,.03,plastic),m*88*D,.42,.02);seat(disk(.04,.05,metal),m*88*D,.42,.02);
- seat(ext(pill(.24,.075,.045),.04,plastic),m*30*D,.90,.0,m*.9);
+ seat(ext(pill(.25,.05,.028),.006,plastic,.012),m*38*D,1.015,-.004,Math.PI/2-m*.75);seat(ext(pill(.13,.022,.014),.004,rubber,.004),m*38*D,1.015,.016,Math.PI/2-m*.75);
 }
 // neck rim
 head.add(patch((u,v)=>{const a=A0+u*2*Math.PI,b=v*2*Math.PI,p=surf(a,.06);return new T.Vector3(p.x*(1+.045*Math.cos(b)),p.y+.05*Math.sin(b),p.z*(1+.045*Math.cos(b)))},180,14,rubber));
