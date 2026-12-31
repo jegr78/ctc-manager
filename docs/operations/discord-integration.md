@@ -34,13 +34,13 @@ Some servers give part of these permissions to @everyone. Then channel creation 
 
 ### Private team channels
 
-The permissions above do not open private channels. `/picks` and `/lineup` need the bot in every private team channel:
+The permissions above do not open private channels. `/picks`, `/lineup` and `/roster` need the bot in every private team channel:
 
 1. Open **Edit Channel → Permissions → Add members or roles** in the team channel.
 2. Add the bot's role and choose **Done**.
 3. Save the binding under **Discord Config → Private team picks**.
 
-Repeat this for every new team. If the bot loses the access later, both commands stop working in that channel. In match channels that the app creates, the app adds the bot itself.
+Repeat this for every new team. If the bot loses the access later, these commands stop working in that channel. In match channels that the app creates, the app adds the bot itself.
 
 ## Invite the bot
 
@@ -86,6 +86,7 @@ Enter the values under **Discord Config** and save before you use the buttons.
 | Info Graphics Webhook URL | Info graphics, in a text channel |
 | Stewards parent channel ID, Stewards and management role IDs, Stewards forum tag IDs | Incident discussions. Channel and roles belong together, tags only for a forum |
 | Signups and roster requests channel ID | Notices about new team signups and roster requests |
+| Team Manager role ID | Role that a member needs besides the team role to use `/roster` |
 | Matchday Pairings Template | Text of the pairings message, empty for the default |
 
 | Button | Result |
@@ -142,6 +143,31 @@ The bot posts the team, the season and the number of open signups to the **Signu
 - A notice is sent once. If Discord refuses it, the log contains `The notice for team signup <id> was not sent`, and the signup stays.
 - A signup entered by an admin gets no notice.
 - The member search on the review page works without the Server Members intent. If it fails, enter the Discord user ID by hand.
+
+### Roster requests
+
+Team managers send changes to their roster with `/roster` in their private team channel. An admin decides them under **Roster requests**.
+
+1. Create the role for team managers in Discord, or use an existing one, and give it to the managers. They also keep the role of their team.
+2. Copy its ID into **Discord Config → Rosters → Team Manager role ID**.
+3. Enter the **Signups and roster requests channel ID**. The bot needs **View Channel** and **Send Messages** there.
+4. Save. Check under **Private team picks** that every team has its [private team channel](#private-team-channels) for the active season, and that `DISCORD_PICKS_ENABLED` is on. The page shows the state of the gateway.
+5. Choose **Register /roster for this guild** on the same page.
+6. Check it with one team: a manager opens `/roster` in the team channel and sends a change. The notice arrives in the channel of step 3. Reject the request under **Roster requests** with a reason, and the bot posts it in the team channel.
+
+The notice to management holds the team, the season, the number of changes and of open requests, and no driver. A notice is sent once. If Discord refuses it, the log contains `The notice for roster batch <id> was not sent` or `The notice for roster requests [<ids>] was not sent`. The request and the decision stay, and `/roster` shows rejections for 14 days. A decided request gets no message in a channel that no longer belongs to its team.
+
+| Answer of the bot | What to do |
+|---|---|
+| "The Team Manager role is not set up yet. Ask management to enter it in CTC Manager." | Enter the role ID, see step 2 |
+| "Only team managers can manage the roster. You need the Team Manager role." | Give the member the role in Discord, or check the saved ID |
+| "You need your team's Discord role to manage the roster." | Give the member the role of the team, or choose the role on the team page. A sub-team without one uses that of its parent |
+| "There is no active season." | Activate the season |
+| "This channel is not linked to a team of the active season." | Save a binding for the active season. One of an earlier season does not count |
+| "The roster is unavailable here. Use /roster in your team's private channel." | Use the bound channel. If it is the right one, check that the bot can see it and that @everyone cannot |
+| "Rosters are unavailable. Try again later." | Check the state of the gateway and `DISCORD_PICKS_ENABLED` |
+| "Discord did not answer. Nothing was changed." | Try the same step again |
+| "This dialog expired or was reset." | Open `/roster` again. A dialog lasts 30 minutes and ends with a restore. Changes that were not sent are lost |
 
 ## Error messages
 
