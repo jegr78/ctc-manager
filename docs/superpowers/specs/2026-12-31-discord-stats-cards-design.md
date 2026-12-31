@@ -61,7 +61,7 @@ figures are written onto it. Java 2D does that without a browser. A trial in the
 
 ## Driver card
 
-1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 540 KB. The owner chose the
+1080 x 1920 px like the Team Card, with its rails and frame in CTC yellow and white, PNG, about 590 KB. The owner chose the
 format and a stylised racing driver with a helmet in the background, and confirmed the figures. Left in the mockup: a
 season. Right: alltime with long values.
 
@@ -81,7 +81,8 @@ season. Right: alltime with long values.
 | Bottom line, grey, centred | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
 
 - Call: the nickname is left out, because the card is about the PSN ID. It would fit in front of the teams.
-- The driver is an own drawing without a face, a brand or a real helmet design.
+- The driver is an own drawing without a face, a brand or a real helmet design. The owner wants the figure to stay in the
+  background: dark greys only, no yellow, low contrast, faded out behind the name.
 - Background, driver, logo, boxes and labels are one PNG in the resources. Only the values are drawn. Its HTML source
   stays in the repository, with a documented command that draws the PNG again.
 - The font is the bundled `ConthraxSb.ttf`. Long text shrinks to fit its box and is cut with "…" at the smallest size.
