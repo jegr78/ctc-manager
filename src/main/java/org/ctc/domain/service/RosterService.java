@@ -21,6 +21,7 @@ import org.ctc.domain.repository.DriverRepository;
 import org.ctc.domain.repository.LineupSubmissionRevisionRepository;
 import org.ctc.domain.repository.SeasonDriverRepository;
 import org.ctc.domain.service.DriverTransferService.Fielded;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -39,6 +40,7 @@ public class RosterService {
 	private final DriverOrganisationRule organisations;
 	private final DriverTransferService transfers;
 	private final EntityManager entityManager;
+	private final ApplicationEventPublisher events;
 
 	/** Deregistering frees the driver for other teams; a deactivated driver stays bound to his organisation. */
 	public enum Removal { DEREGISTER, DEACTIVATE }
@@ -70,6 +72,7 @@ public class RosterService {
 			organisations.requireInAdmin(season, driver, main, null);
 			registrations.save(new SeasonDriver(season, driver, main));
 			log.info("Registered driver {} for team {} in season {}", driver.getId(), main.getId(), season.getId());
+			events.publishEvent(new RosterMoved(season.getId(), driver.getId(), null));
 			return Optional.empty();
 		}
 		entityManager.refresh(registration);
@@ -80,6 +83,7 @@ public class RosterService {
 			return Optional.of(driver.getPsnId() + " is in the roster again");
 		}
 		transfers.transfer(registration, main, previous.getId().equals(movedFrom));
+		events.publishEvent(new RosterMoved(season.getId(), driver.getId(), previous.getId()));
 		return Optional.of(driver.getPsnId() + " moved from " + previous.getShortName() + " to " + main.getShortName());
 	}
 
@@ -133,6 +137,7 @@ public class RosterService {
 		if (removal(season, driver.getId()) != shown) {
 			throw new BusinessRuleException("The situation of " + driver.getPsnId() + " changed. Check again what a removal does");
 		}
+		events.publishEvent(new RosterMoved(season.getId(), driver.getId(), registration.getTeam().getId()));
 		if (shown == Removal.DEACTIVATE) {
 			registration.setInRoster(false);
 			log.info("Deactivated driver {} in season {}", driver.getId(), season.getId());
@@ -150,6 +155,7 @@ public class RosterService {
 	public void bringBack(SeasonDriver registration) {
 		entityManager.refresh(registration);
 		registration.setInRoster(true);
+		events.publishEvent(new RosterMoved(registration.getSeason().getId(), registration.getDriver().getId(), null));
 		log.info("Brought driver {} back in season {}", registration.getDriver().getId(), registration.getSeason().getId());
 	}
 

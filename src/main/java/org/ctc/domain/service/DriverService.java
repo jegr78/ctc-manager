@@ -15,6 +15,7 @@ import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -33,6 +34,7 @@ public class DriverService {
     private final DriverTransferService transfers;
     private final DriverOrganisationRule organisations;
     private final RosterService roster;
+    private final ApplicationEventPublisher events;
 
     /** One season of a driver; {@code removal} is what taking him out of the roster would do now, null unless he is in that of the active season. */
     public record SeasonRow(SeasonDriver registration, RosterService.Removal removal) {
@@ -111,10 +113,15 @@ public class DriverService {
         if (existing.isEmpty()) {
             organisations.requireInAdmin(season, driver, team, null);
             seasonDriverRepository.save(new SeasonDriver(season, driver, team));
+            events.publishEvent(new RosterMoved(seasonId, driverId, null));
             return message;
         }
         var previous = existing.get().getTeam();
+        boolean wasInRoster = existing.get().isInRoster();
         int kept = transfers.transfer(existing.get(), team, moveConfirmed);
+        if (!wasInRoster || !previous.getId().equals(team.getId())) {
+            events.publishEvent(new RosterMoved(seasonId, driverId, organisations.sameEntrant(season, previous, team) ? null : previous.getId()));
+        }
         return kept == 0 ? message : message + ". " + kept + (kept == 1 ? " scored race keeps " : " scored races keep ")
                 + previous.getShortName();
     }

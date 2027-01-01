@@ -48,6 +48,9 @@ class DriverServiceTest {
     @Mock
     private RosterService roster;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher events;
+
     @InjectMocks
     private DriverService driverService;
 
