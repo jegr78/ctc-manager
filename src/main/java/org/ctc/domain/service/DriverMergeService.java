@@ -45,6 +45,7 @@ public class DriverMergeService {
 	private final PsnAliasRepository psnAliasRepository;
 	private final ScoringService scoringService;
 	private final RosterRequestRepository rosterRequests;
+	private final DriverAccountService accounts;
 	private final DriverTransferService transfers;
 	private final DriverOrganisationRule organisations;
 
@@ -60,7 +61,7 @@ public class DriverMergeService {
 				.orElseThrow(() -> new EntityNotFoundException("Driver", sourceId));
 		var target = driverRepository.findById(targetId)
 				.orElseThrow(() -> new EntityNotFoundException("Driver", targetId));
-		requireOneAccount(source, target);
+		DriverAccountService.requireOneAccount(source, target);
 
 		// Count SeasonDriver reassign vs duplicate (read-only, no save/delete)
 		int sdReassign = 0;
@@ -120,7 +121,7 @@ public class DriverMergeService {
 		var target = driverRepository.findById(targetId)
 				.orElseThrow(() -> new EntityNotFoundException("Driver", targetId));
 
-		requireOneAccount(source, target);
+		accounts.lockForMerge(source, target);
 		var targetResults = raceResultRepository.findByDriverId(targetId);
 		var racesScoredByTarget = targetResults.stream().map(result -> result.getRace().getId()).collect(Collectors.toSet());
 		keepResultTeams(source, target, raceResults, targetResults, racesScoredByTarget);
@@ -222,13 +223,9 @@ public class DriverMergeService {
 		}
 
 		// Delete source driver — safe because all FKs are reassigned.
-		String account = source.getDiscordUserId();
+		accounts.moveAccount(source, target);
 		driverRepository.delete(source);
 		driverRepository.flush();
-		if (account != null) {
-			target.setDiscordUserId(account);
-			target.setNotOnDiscord(false);
-		}
 		affectedRaces.values().forEach(race -> {
 			if (racesWithDroppedResults.contains(race.getId())) {
 				scoringService.recomputeMatchScoresFromAllLegs(race);
@@ -258,12 +255,6 @@ public class DriverMergeService {
 				result.aliasesReassigned());
 
 		return result;
-	}
-
-	private static void requireOneAccount(Driver source, Driver target) {
-		if (source.getDiscordUserId() != null && target.getDiscordUserId() != null) {
-			throw new BusinessRuleException("Both drivers have a Discord account. Clear one on the driver page first");
-		}
 	}
 
 	/**

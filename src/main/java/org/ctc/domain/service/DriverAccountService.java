@@ -5,6 +5,8 @@ import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Links drivers to Discord accounts. An account belongs to one driver, and its ID never reaches a log or a message. */
 @Slf4j
@@ -23,8 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DriverAccountService {
 
+	private static final long WAIT_SECONDS = 10;
+
 	private final DriverRepository drivers;
 	private final EntityManager entityManager;
+	/** One link at a time, because the database would log the account when two claim it together. */
+	private final ReentrantLock linking = new ReentrantLock();
 
 	/** Links a driver without an account in the transaction of the caller; the account he has already is fine. */
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -84,13 +92,54 @@ public class DriverAccountService {
 		log.info("Driver {} {} a Discord account", driver.getId(), account == null ? "no longer has" : "has");
 	}
 
+	/** Refuses a merge of two drivers with an account each. */
+	static void requireOneAccount(Driver source, Driver target) {
+		if (source.getDiscordUserId() != null && target.getDiscordUserId() != null) {
+			throw new BusinessRuleException("Both drivers have a Discord account. Clear one on the driver page first");
+		}
+	}
+
+	/** Keeps the accounts of both drivers as they are until the transaction of the caller ends, and checks them. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockForMerge(Driver source, Driver target) {
+		lock(source);
+		lock(target);
+		requireOneAccount(source, target);
+	}
+
+	/** Gives the account of the source, if it has one, to the target after {@link #lockForMerge}. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void moveAccount(Driver source, Driver target) {
+		String account = source.getDiscordUserId();
+		if (account == null) return;
+		source.setDiscordUserId(null);
+		drivers.saveAndFlush(source);
+		store(target, account);
+	}
+
 	private Driver find(UUID driverId) {
 		return drivers.findById(driverId).orElseThrow(() -> new EntityNotFoundException("Driver", driverId));
 	}
 
 	private void lock(Driver driver) {
+		lockLinking();
 		entityManager.flush();
 		entityManager.refresh(driver, LockModeType.PESSIMISTIC_WRITE);
+	}
+
+	private void lockLinking() {
+		try {
+			if (!linking.tryLock(WAIT_SECONDS, TimeUnit.SECONDS)) throw new BusinessRuleException("Another Discord account is being linked. Try again");
+		} catch (InterruptedException stopped) {
+			Thread.currentThread().interrupt();
+			throw new BusinessRuleException("Another Discord account is being linked. Try again");
+		}
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCompletion(int status) {
+				linking.unlock();
+			}
+		});
 	}
 
 	private static String valid(Driver driver, String userId) {

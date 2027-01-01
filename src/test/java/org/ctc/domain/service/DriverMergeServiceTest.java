@@ -45,6 +45,7 @@ class DriverMergeServiceTest {
 
 	@org.mockito.Mock private org.ctc.domain.repository.RaceDisqualificationRevisionRepository disqualifications;
 	@Mock private RacePenaltyLifecycleGuard penaltyGuard;
+	@Mock private DriverAccountService accounts;
 	@Mock private DriverTransferService transfers;
 	@Mock private RosterRequestRepository rosterRequests;
 	@Mock private DriverOrganisationRule organisations;

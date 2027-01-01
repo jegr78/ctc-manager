@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import org.ctc.TestHelper;
 import org.ctc.domain.exception.BusinessRuleException;
@@ -15,11 +16,16 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @CtcDevSpringBootContext
 @Tag("integration")
+@ExtendWith(OutputCaptureExtension.class)
 class DriverAccountServiceIT {
 
 	@Autowired DriverAccountService accounts;
@@ -107,12 +113,39 @@ class DriverAccountServiceIT {
 	}
 
 	@Test
-	void givenTwoAdminsWithOneAccount_whenChangingAtTheSameTime_thenTheSecondIsRefused() throws Exception {
+	void givenTwoAdminsWithOneAccount_whenChangingAtTheSameTime_thenTheSecondIsRefusedWithoutLoggingTheAccount(CapturedOutput output) throws Exception {
 		var refused = ConcurrentAttempts.second(tx, () -> accounts.change(first.getId(), account, null),
 				() -> accounts.change(second.getId(), account, null));
 
-		assertThat(refused).isInstanceOf(BusinessRuleException.class).hasMessageStartingWith("This Discord account belongs to");
+		assertThat(refused).isInstanceOf(BusinessRuleException.class).hasMessage("This Discord account belongs to " + first.getPsnId());
+		assertThat(output).doesNotContain(account);
 		assertThat(stored(second).getDiscordUserId()).isNull();
+	}
+
+	@Test
+	void givenDriverLoadedBeforeTheLink_whenSavingHisNickname_thenTheAccountStays() {
+		var currentReads = new TransactionTemplate(tx.getTransactionManager());
+		currentReads.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+		currentReads.executeWithoutResult(status -> {
+			var stale = drivers.findById(first.getId()).orElseThrow();
+			CompletableFuture.runAsync(() -> accounts.change(first.getId(), account, null)).join();
+			stale.setNickname("Test Renamed");
+		});
+
+		assertThat(stored(first).getNickname()).isEqualTo("Test Renamed");
+		assertThat(stored(first).getDiscordUserId()).isEqualTo(account);
+	}
+
+	@Test
+	void givenTargetLinkedDuringTheMerge_whenMerging_thenRefusedAndBothStay() throws Exception {
+		link(first, account);
+
+		var refused = ConcurrentAttempts.second(tx, () -> accounts.change(second.getId(), other(), null),
+				() -> merges.merge(first.getId(), second.getId()));
+
+		assertThat(refused).isInstanceOf(BusinessRuleException.class).hasMessageStartingWith("Both drivers have a Discord account");
+		assertThat(stored(first).getDiscordUserId()).isEqualTo(account);
+		assertThat(stored(second).getDiscordUserId()).isEqualTo(other());
 	}
 
 	@Test
