@@ -29,6 +29,11 @@ public class AccountSuggestions {
 
     /** The names of a driver and the roles of his organisation. */
     public record Wanted(Set<String> names, Set<String> roleIds) {
+        public Wanted {
+            names = Set.copyOf(names);
+            roleIds = Set.copyOf(roleIds);
+        }
+
         public static Wanted of(Driver driver, Set<String> roleIds) {
             return new Wanted(Stream.concat(Stream.of(driver.getPsnId(), driver.getNickname()), driver.getAliases().stream().map(PsnAlias::getAlias))
                     .collect(Collectors.toUnmodifiableSet()), roleIds);

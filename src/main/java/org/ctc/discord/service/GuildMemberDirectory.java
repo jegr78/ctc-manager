@@ -3,6 +3,7 @@ package org.ctc.discord.service;
 import static org.springframework.util.StringUtils.hasText;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +33,11 @@ public class GuildMemberDirectory {
 
     /** {@code names} holds every name of the person, {@code displayName} the one the server shows. */
     public record Member(String userId, String username, String displayName, Set<String> names, Set<String> roleIds) {
+        public Member {
+            names = Set.copyOf(names);
+            roleIds = Set.copyOf(roleIds);
+        }
+
         /** The display name, with the username if it differs. */
         public String label() {
             return displayName.equals(username) ? username : displayName + " (" + username + ")";
@@ -44,7 +50,9 @@ public class GuildMemberDirectory {
     }
 
     /** {@code problem} says why there are no members, null if Discord named them. */
-    public record Listing(List<Member> members, String problem) {}
+    public record Listing(List<Member> members, String problem) {
+        public Listing { members = List.copyOf(members); }
+    }
 
     /** Everybody except bots. Needs the Server Members intent and calls Discord, so never inside a transaction. */
     public Listing load() {
@@ -59,7 +67,7 @@ public class GuildMemberDirectory {
                 if (listed.size() < DiscordRestClient.MEMBER_PAGE) break;
                 after = listed.getLast().user().id();
             }
-            return new Listing(List.copyOf(members), null);
+            return new Listing(members, null);
         } catch (DiscordApiException failure) {
             log.warn("The member list is not available: category={}", failure.category());
             boolean refused = failure instanceof DiscordMissingPermissionsException || failure instanceof DiscordAuthException auth && auth.isMissingAccess();
@@ -76,6 +84,6 @@ public class GuildMemberDirectory {
         var user = listed.user();
         String shown = hasText(listed.nick()) ? listed.nick() : hasText(user.globalName()) ? user.globalName() : user.username();
         var names = Stream.of(user.username(), user.globalName(), listed.nick()).filter(name -> hasText(name)).collect(Collectors.toUnmodifiableSet());
-        return new Member(user.id(), user.username(), shown, names, listed.roles() == null ? Set.of() : Set.copyOf(listed.roles()));
+        return new Member(user.id(), user.username(), shown, names, listed.roles() == null ? Set.of() : new HashSet<>(listed.roles()));
     }
 }

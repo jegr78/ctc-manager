@@ -17,6 +17,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.discord.DiscordRestClient;
@@ -49,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class TeamRoleService {
 
     private final RosterMoves moves;
@@ -63,29 +65,9 @@ public class TeamRoleService {
     private final OutboundPolicy outbound;
     private final ImportLockService imports;
     private final EntityManager entityManager;
-    private final TransactionTemplate reading;
+    private final PlatformTransactionManager transactions;
     /** One run at a time, so the last change of a roster also decides about the role. */
     private final ReentrantLock running = new ReentrantLock();
-
-    public TeamRoleService(RosterMoves moves, DriverRepository drivers, SeasonRepository seasons, TeamRepository teams,
-                           SeasonDriverRepository registrations, SeasonTeamPersonRepository people, DriverOrganisationRule organisations,
-                           DiscordGlobalConfigRepository configs, DiscordRestClient discord, OutboundPolicy outbound, ImportLockService imports,
-                           EntityManager entityManager, PlatformTransactionManager transactions) {
-        this.moves = moves;
-        this.drivers = drivers;
-        this.seasons = seasons;
-        this.teams = teams;
-        this.registrations = registrations;
-        this.people = people;
-        this.organisations = organisations;
-        this.configs = configs;
-        this.discord = discord;
-        this.outbound = outbound;
-        this.imports = imports;
-        this.entityManager = entityManager;
-        this.reading = new TransactionTemplate(transactions);
-        this.reading.setReadOnly(true);
-    }
 
     private static final long WAIT_SECONDS = 60;
 
@@ -203,6 +185,8 @@ public class TeamRoleService {
 
     /** Reads what to do for each driver right before his calls, because a run can wait for Discord. */
     private RoleReport run(List<Supplier<List<Step>>> plans) {
+        var reading = new TransactionTemplate(transactions);
+        reading.setReadOnly(true);
         boolean first = first();
         boolean admitted = imports.tryEnterWriter();
         try {
