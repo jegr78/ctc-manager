@@ -80,7 +80,7 @@ season. Right: alltime with long values.
 | Below that, grey | team of the season, alltime the last three and "+N" | `teams`, `moreTeams` | empty |
 | Grid, row 1 | RACES, WINS | `races`, `wins` | 0 |
 | Grid, row 2 | PODIUMS, POLES | `podiums`, `poles` | 0 |
-| Grid, row 3 | FAST LAPS, BEST | `fastestLaps`, `bestPosition` | 0, "-" for BEST |
+| Grid, row 3 | FASTEST LAPS, BEST | `fastestLaps`, `bestPosition` | 0, "-" for BEST |
 | Grid, row 4 | AVERAGE, PTS / RACE | `averagePosition`, `averagePoints` | "-" for AVERAGE |
 | Bottom line, grey, centred | seasons (alltime), guest races, DSQs | `seasons`, `guestRaces`, `disqualifications` | parts that are 0 are left out |
 | Behind name bar and grid | body of the driver, down to the lower edge | fixed | |

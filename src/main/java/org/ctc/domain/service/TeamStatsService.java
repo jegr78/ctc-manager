@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffRound;
@@ -206,9 +207,26 @@ public class TeamStatsService {
     public Map<UUID, Map<UUID, Integer>> finalPlaces(StatsPeriod period) {
         var bySeason = new HashMap<UUID, Map<UUID, Integer>>();
         for (var season : seasonRows.findAllById(period.seasonIds())) {
-            bySeason.put(season.getId(), PlayoffPlaces.counted(season, playoffs.findAllBySeasonId(season.getId())));
+            var brackets = playoffs.findAllBySeasonId(season.getId());
+            var ranks = PlayoffPlaces.titleDecided(brackets) ? regularRanks(season.getId()) : Map.<UUID, Integer>of();
+            bySeason.put(season.getId(), PlayoffPlaces.counted(season, brackets, ranks));
         }
         return bySeason;
+    }
+
+    /** The rank of each team in its group, without one in the whole table. */
+    private Map<UUID, Integer> regularRanks(UUID seasonId) {
+        var ranks = new HashMap<UUID, Integer>();
+        phases.findByType(seasonId, PhaseType.REGULAR).ifPresent(regular -> {
+            addRanks(ranks, regular.getId(), null);
+            if (regular.getLayout() == PhaseLayout.GROUPS) regular.getGroups().forEach(group -> addRanks(ranks, regular.getId(), group.getId()));
+        });
+        return ranks;
+    }
+
+    private void addRanks(Map<UUID, Integer> ranks, UUID phaseId, UUID groupId) {
+        var table = standings.officialStandings(phaseId, groupId);
+        for (int index = 0; index < table.size(); index++) ranks.put(table.get(index).getTeam().getId(), index + 1);
     }
 
     /** The best of the team and its sub-teams in a season: each one's place in {@code places}, else its regular rank. */

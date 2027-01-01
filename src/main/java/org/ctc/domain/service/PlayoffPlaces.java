@@ -7,8 +7,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
@@ -53,13 +58,15 @@ public final class PlayoffPlaces {
 
 	/**
 	 * The place that counts for each team in its season, by the ID of the active team. Once the title is decided, a
-	 * team of the title bracket without a decided place gets the best one left after the last round it lost.
+	 * team of the title bracket without a decided place gets the best one left after the last round it lost. Then the
+	 * other bracket teams without a decided place take the free ones, and the teams outside every bracket follow, both by
+	 * {@code regularRanks}, the rank in the group or in the only table. Teams with the same rank share a place.
 	 */
-	public static Map<UUID, Integer> counted(Season season, Collection<Playoff> playoffs) {
+	public static Map<UUID, Integer> counted(Season season, Collection<Playoff> playoffs, Map<UUID, Integer> regularRanks) {
 		var counted = new HashMap<UUID, Integer>();
 		playoffs.forEach(playoff -> decided(playoff)
 				.forEach(place -> counted.merge(season.activeTeam(place.team()).getId(), place.place(), Math::min)));
-		if (playoffs.stream().allMatch(playoff -> champion(playoff.getRounds()).isEmpty())) return counted;
+		if (!titleDecided(playoffs)) return counted;
 		var contenders = new HashSet<UUID>();
 		var beaten = new HashMap<UUID, Integer>();
 		for (var playoff : playoffs) {
@@ -76,7 +83,48 @@ public final class PlayoffPlaces {
 		}
 		beaten.keySet().retainAll(contenders);
 		beaten.forEach(counted::putIfAbsent);
+		addBehindTitle(counted, season, playoffs, regularRanks);
 		return counted;
+	}
+
+	static boolean titleDecided(Collection<Playoff> playoffs) {
+		return playoffs.stream().anyMatch(playoff -> champion(playoff.getRounds()).isPresent());
+	}
+
+	private static void addBehindTitle(Map<UUID, Integer> counted, Season season, Collection<Playoff> playoffs, Map<UUID, Integer> regularRanks) {
+		var title = teams(season, playoffs.stream().filter(playoff -> champion(playoff.getRounds()).isPresent()));
+		var inBracket = teams(season, playoffs.stream());
+		var taken = new HashSet<Integer>();
+		IntStream.rangeClosed(1, title.size()).forEach(taken::add);
+		counted.entrySet().stream().filter(entry -> !title.contains(entry.getKey())).map(Map.Entry::getValue).sorted()
+				.forEach(place -> take(taken, place));
+		var open = new HashMap<>(regularRanks);
+		open.keySet().retainAll(inBracket);
+		open.keySet().removeAll(title);
+		open.keySet().removeAll(counted.keySet());
+		counted.putAll(byRank(open, taken));
+		var outside = new HashMap<>(regularRanks);
+		outside.keySet().removeAll(inBracket);
+		counted.putAll(byRank(outside, IntStream.rangeClosed(1, inBracket.size()).boxed().collect(Collectors.toSet())));
+	}
+
+	private static Set<UUID> teams(Season season, Stream<Playoff> playoffs) {
+		return playoffs.flatMap(playoff -> playoff.getRounds().stream()).flatMap(round -> round.getMatchups().stream())
+				.flatMap(match -> Stream.of(match.getTeam1(), match.getTeam2()).filter(Objects::nonNull))
+				.map(team -> season.activeTeam(team).getId()).collect(Collectors.toSet());
+	}
+
+	/** Takes the place, or the next free one below it, because two teams can share a place. */
+	private static void take(Set<Integer> taken, int place) {
+		while (!taken.add(place)) place++;
+	}
+
+	/** Gives the teams the free places in the order of their ranks. */
+	private static Map<UUID, Integer> byRank(Map<UUID, Integer> ranks, Set<Integer> taken) {
+		var free = IntStream.iterate(1, place -> place + 1).filter(place -> !taken.contains(place)).limit(ranks.size()).toArray();
+		var places = new HashMap<UUID, Integer>();
+		ranks.forEach((team, rank) -> places.put(team, free[(int) ranks.values().stream().filter(other -> other < rank).count()]));
+		return places;
 	}
 
 	/** The winner of the final; empty while it is open and in a bracket that does not play for the title. */

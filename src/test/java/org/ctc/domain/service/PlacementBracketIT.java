@@ -302,7 +302,7 @@ class PlacementBracketIT {
 			assertThat(place.teamId()).isEqualTo(beaten.getId());
 		});
 		assertThat(TeamStatsService.playoffResult(bracket.getRounds(), beaten::equals)).isEqualTo("13th place");
-		assertThat(PlayoffPlaces.counted(season, List.of(bracket))).containsEntry(beaten.getId(), 13);
+		assertThat(PlayoffPlaces.counted(season, List.of(bracket), java.util.Map.of())).containsEntry(beaten.getId(), 13);
 	}
 
 	@Test
@@ -388,7 +388,7 @@ class PlacementBracketIT {
 		int sixth = bestPlace + 5;
 		assertThat(PlayoffPlaces.decided(bracket)).contains(new PlayoffPlaces.Place(sixth, beaten), new PlayoffPlaces.Place(sixth - 1, teams.get(4)));
 		assertThat(TeamStatsService.playoffResult(bracket.getRounds(), beaten::equals)).isEqualTo(sixth + "th place");
-		assertThat(PlayoffPlaces.counted(season, List.of(bracket))).containsEntry(beaten.getId(), sixth);
+		assertThat(PlayoffPlaces.counted(season, List.of(bracket), java.util.Map.of())).containsEntry(beaten.getId(), sixth);
 	}
 
 	@Test
