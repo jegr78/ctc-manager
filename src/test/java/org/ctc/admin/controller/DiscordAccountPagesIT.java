@@ -13,10 +13,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.ctc.TestHelper;
 import org.ctc.discord.DiscordRestClient;
-import org.ctc.discord.DiscordRestClient.AccessMember;
 import org.ctc.discord.DiscordRestClient.GuildMember;
 import org.ctc.discord.DiscordRestClient.ListedMember;
 import org.ctc.discord.DiscordRestClient.MemberUser;
@@ -99,7 +99,7 @@ class DiscordAccountPagesIT {
             season = seasons.saveAndFlush(season);
             driver = helper.createDriver("TAM" + id + "_Falken" + id, "Test Falken");
         });
-        when(discord.fetchAccessMember(any(), any())).thenReturn(new AccessMember(null, List.of(ROLE)));
+        when(discord.fetchMemberRoleIds(any(), any())).thenReturn(Set.of(ROLE));
         when(discord.fetchGuildMember(any(), any())).thenThrow(new DiscordNotFoundException("gone", null, 10007));
         members(member(account, "falken" + id, ROLE));
     }
@@ -459,6 +459,64 @@ class DiscordAccountPagesIT {
 
         jdbc.update("update seasons set active = false");
         assertThat(page("/admin/drivers/discord-accounts").text()).contains("There is no active season");
+    }
+
+    @Test
+    void givenMarkedDriver_whenHisRequestIsOpened_thenNothingIsFilledIn() throws Exception {
+        accounts.markNotOnDiscord(driver.getId(), true);
+
+        var form = requestForm(request(RosterRequestKind.ADD, driver, null));
+
+        assertThat(form.select("input[name=discordUserId]").val()).isEmpty();
+        assertThat(form.text()).contains("Marked as not on Discord");
+    }
+
+    @Test
+    void givenDriverWhoNoLongerExists_whenSavingATeam_thenTheOthersAreLinkedAndThePageSaysSo() throws Exception {
+        assign();
+
+        var messages = send(post("/admin/drivers/discord-accounts").param("teamId", main.getId().toString())
+                .param("accounts[" + UUID.randomUUID() + "]", "7".repeat(18)).param("accounts[" + driver.getId() + "]", account));
+
+        assertThat(messages.get("warningMessage")).isEqualTo("A driver of the page no longer exists. Reload the page");
+        assertThat(stored().getDiscordUserId()).isEqualTo(account);
+    }
+
+    @Test
+    void givenRefusalAndNoMemberList_whenTheTeamPageReturns_thenTheRefusalShows() throws Exception {
+        assign();
+        doThrow(new DiscordTransientException("slow", null)).when(discord).listGuildMembers(any(), any());
+
+        var page = Jsoup.parse(mvc.perform(get("/admin/drivers/discord-accounts").param("teamId", main.getId().toString())
+                .flashAttr("refusals", Map.of(driver.getId().toString(), "Refused"))).andReturn().getResponse().getContentAsString());
+
+        assertThat(page.select("[data-driver=" + driver.getId() + "] .field-error").text()).isEqualTo("Refused");
+    }
+
+    @Test
+    void givenLinkedSourceOfAnotherTeam_whenMerging_thenTheAccountSwapsTheRoles() throws Exception {
+        assign();
+        accounts.change(driver.getId(), account, null);
+        var target = helper.createDriver("Target" + id, "Test Target");
+        driverService.assignToSeason(target.getId(), season.getId(), rival.getId(), false);
+        jdbc.update("update teams set discord_role_id = '400000000000000062' where id = ?", rival.getId());
+
+        var messages = send(post("/admin/drivers/{id}/merge", driver.getId()).param("targetId", target.getId().toString()));
+
+        verify(discord).removeMemberRole(GUILD, account, ROLE);
+        verify(discord).addMemberRole(GUILD, account, "400000000000000062");
+        assertThat(messages.get("successMessage").toString()).contains(target.getPsnId() + " no longer has the Discord role of " + main.getShortName());
+    }
+
+    @Test
+    void givenLinkedTarget_whenMergingARegisteredSource_thenHeGetsTheRoleOfTheRosterHeTakesOver() throws Exception {
+        assign();
+        var target = helper.createDriver("Target" + id, "Test Target");
+        accounts.change(target.getId(), account, null);
+
+        send(post("/admin/drivers/{id}/merge", driver.getId()).param("targetId", target.getId().toString()));
+
+        verify(discord).addMemberRole(GUILD, account, ROLE);
     }
 
     private Driver register(String psnId) {

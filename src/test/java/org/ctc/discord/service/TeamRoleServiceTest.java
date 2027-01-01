@@ -1,7 +1,9 @@
 package org.ctc.discord.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,10 +17,14 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.ctc.backup.lock.ImportLockService;
 import org.ctc.discord.DiscordRestClient;
-import org.ctc.discord.DiscordRestClient.AccessMember;
 import org.ctc.discord.exception.DiscordApiException;
 import org.ctc.discord.exception.DiscordAuthException;
 import org.ctc.discord.exception.DiscordMissingPermissionsException;
@@ -248,7 +254,7 @@ class TeamRoleServiceTest {
         registered(main, true);
         var unknown = new DiscordNotFoundException("gone", null, 10007);
         doThrow(unknown).when(discord).addMemberRole(any(), any(), any());
-        when(discord.fetchAccessMember(GUILD, ACCOUNT)).thenThrow(unknown);
+        when(discord.fetchMemberRoleIds(GUILD, ACCOUNT)).thenThrow(unknown);
         String text = "The Discord account of Test_Falk is not on the server";
 
         assertThat(apply(joined(driver)).warnings()).containsExactly(text);
@@ -320,7 +326,7 @@ class TeamRoleServiceTest {
     void givenCorrectedAccount_whenRelinking_thenTheWrongOneLosesTheRole() throws Exception {
         registered(main, true);
         String wrong = "300000000000000059";
-        when(discord.fetchAccessMember(GUILD, wrong)).thenReturn(new AccessMember(null, List.of(MAIN_ROLE)));
+        when(discord.fetchMemberRoleIds(GUILD, wrong)).thenReturn(Set.of(MAIN_ROLE));
 
         var report = service(true).relink(driver.getId(), wrong);
 
@@ -328,6 +334,69 @@ class TeamRoleServiceTest {
         verify(discord).addMemberRole(GUILD, ACCOUNT, MAIN_ROLE);
         assertThat(report.notes()).containsExactly("The earlier Discord account of Test_Falk no longer has the Discord role of TMN",
                 "Test_Falk has the Discord role of TMN");
+    }
+
+    @Test
+    void givenNoAnswer_whenCorrectingAnAccount_thenTheEarlierOneIsNamedOnThePageOnly(CapturedOutput output) throws Exception {
+        registered(main, true);
+        String wrong = "300000000000000059";
+        when(discord.fetchMemberRoleIds(GUILD, wrong)).thenThrow(new DiscordTransientException("slow", null));
+
+        assertThat(service(true).relink(driver.getId(), wrong).warnings()).containsExactly(
+                "The earlier Discord account of Test_Falk, ID " + wrong + ", may still have the Discord role of TMN. Remove it in Discord",
+                "The Discord role of Test_Falk was not changed. Change it in Discord");
+        assertThat(output).doesNotContain(wrong);
+    }
+
+    @Test
+    void givenEarlierAccountNotOnTheServer_whenCorrectingIt_thenThePresentOneIsNotBlamed() throws Exception {
+        registered(main, true);
+        String wrong = "300000000000000059";
+        when(discord.fetchMemberRoleIds(GUILD, wrong)).thenThrow(new DiscordNotFoundException("gone", null, 10013));
+
+        var report = service(true).relink(driver.getId(), wrong);
+
+        assertThat(report.warnings()).containsExactly("The earlier Discord account of Test_Falk is not on the server");
+        assertThat(report.notes()).containsExactly("Test_Falk has the Discord role of TMN");
+    }
+
+    @Test
+    void givenDriverRemovedDuringTheRun_whenHisTurnComes_thenHeGetsNoRole() throws Exception {
+        var second = driver("Test_Kolb", "300000000000000052");
+        registered(main, true);
+        registered(second, main, true);
+        doAnswer(call -> {
+            when(registrations.findBySeasonIdAndDriverId(season.getId(), second.getId())).thenReturn(Optional.empty());
+            return null;
+        }).when(discord).addMemberRole(GUILD, ACCOUNT, MAIN_ROLE);
+
+        apply(joined(driver), joined(second));
+
+        verify(discord, never()).addMemberRole(GUILD, "300000000000000052", MAIN_ROLE);
+    }
+
+    @Test
+    void givenTwoRuns_whenTheFirstIsStillCalling_thenTheSecondWaits() throws Exception {
+        registered(main, true);
+        var service = service(true);
+        var calling = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            calling.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return null;
+        }).when(discord).addMemberRole(any(), any(), any());
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            workers.submit(() -> service.give(driver.getId()));
+            assertThat(calling.await(10, TimeUnit.SECONDS)).isTrue();
+            var second = workers.submit(() -> service.give(driver.getId()));
+            assertThatThrownBy(() -> second.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            verify(discord).addMemberRole(any(), any(), any());
+            release.countDown();
+            assertThat(second.get(10, TimeUnit.SECONDS).notes()).hasSize(1);
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test
@@ -385,7 +454,7 @@ class TeamRoleServiceTest {
     }
 
     private void member(String... roles) throws DiscordApiException {
-        when(discord.fetchAccessMember(GUILD, ACCOUNT)).thenReturn(new AccessMember(null, List.of(roles)));
+        when(discord.fetchMemberRoleIds(GUILD, ACCOUNT)).thenReturn(Set.of(roles));
     }
 
     private Driver driver(String psnId, String account) {

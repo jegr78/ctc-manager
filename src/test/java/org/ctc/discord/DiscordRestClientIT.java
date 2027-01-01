@@ -328,6 +328,19 @@ class DiscordRestClientIT {
 	}
 
 	@Test
+	void givenRateLimit_whenReadingTheRolesOfAMember_thenWaitsAndRepeats() throws Exception {
+		// given
+		String member = "/api/v10/guilds/111/members/222";
+		wm.stubFor(get(urlPathEqualTo(member)).inScenario("read").whenScenarioStateIs("Started").willSetStateTo("free")
+				.willReturn(aResponse().withStatus(429).withHeader("Retry-After", "0")));
+		wm.stubFor(get(urlPathEqualTo(member)).inScenario("read").whenScenarioStateIs("free")
+				.willReturn(okJson("{\"user\":{\"id\":\"222\",\"username\":\"x\"},\"roles\":[\"333\"]}")));
+
+		// when / then
+		assertThat(client.fetchMemberRoleIds("111", "222")).containsExactly("333");
+	}
+
+	@Test
 	void givenRateLimit_whenAddingARole_thenWaitsAndRepeats() throws Exception {
 		// given
 		wm.stubFor(put(urlPathEqualTo(MEMBER_ROLE)).inScenario("limit").whenScenarioStateIs("Started").willSetStateTo("free")

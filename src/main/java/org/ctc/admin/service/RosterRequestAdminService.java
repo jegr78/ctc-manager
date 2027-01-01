@@ -120,7 +120,8 @@ public class RosterRequestAdminService {
 	 * @param form    the values of the fields
 	 * @param refusal why the submitted form was refused, or null
 	 * @param account the linked Discord account of the driver, or null
-	 * @param wanted  for a driver who joins without an account, the names to look for on Discord, otherwise null
+	 * @param wanted  for a driver who joins without an account, the names to look for on Discord, none if he is marked as
+	 *                not on Discord, otherwise null
 	 * @param loses   the main team whose Discord role a removal takes now, or null
 	 */
 	public record Item(UUID id, String title, String displayName, Instant sentAt, String sentBy, Assessment now, List<DriverChoice> similar,
@@ -167,6 +168,7 @@ public class RosterRequestAdminService {
 		var suggested = suggestions.suggest(items.stream().collect(Collectors.toMap(Item::id, Item::wanted)), listing.members(), drivers.findLinkedDiscordUserIds());
 		return items.stream().collect(Collectors.toMap(Item::id, item -> {
 			if (item.refusal() != null) return new AccountField(item.form().getDiscordUserId(), null);
+			if (item.wanted().names().isEmpty()) return new AccountField("", "Marked as not on Discord");
 			var member = suggested.get(item.id());
 			return member == null ? new AccountField("", listing.problem()) : new AccountField(member.userId(), AccountSuggestions.hint(member, item.wanted().roleIds()));
 		}));
@@ -275,7 +277,8 @@ public class RosterRequestAdminService {
 		String account = driver == null ? null : driver.getDiscordUserId();
 		boolean joins = JOINING.contains(now.state());
 		var roleIds = joins ? TeamRoleService.roleIds(request.getSeason(), request.getTeam()) : Set.<String>of();
-		var wanted = !joins || account != null ? null : driver != null ? Wanted.of(driver, roleIds) : new Wanted(names(request), roleIds);
+		var wanted = !joins || account != null ? null : driver == null ? new Wanted(names(request), roleIds)
+				: driver.isNotOnDiscord() ? new Wanted(Set.of(), roleIds) : Wanted.of(driver, roleIds);
 		boolean loses = LEAVING.contains(now.state()) && request.getSeason().isActive();
 		var listed = similar.stream().map(DriverChoice::value).collect(Collectors.toSet());
 		return new Item(request.getId(), title(request), request.getDisplayName(), request.getSubmittedAt(), request.getSubmittedBy(), now, similar,

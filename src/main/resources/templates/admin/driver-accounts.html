@@ -37,8 +37,8 @@
                     </optgroup>
                 </select>
                 <small th:id="|account-hint-${row.driverId}|" class="form-hint" th:text="${row.suggested != null ? 'Suggested by name. Check it' : ''}"></small>
-                <p th:if="${refusal != null}" class="field-error" role="alert" th:text="${refusal}"></p>
             </div>
+            <p th:if="${refusal != null}" class="field-error" role="alert" th:text="${refusal}"></p>
         </div>
         <div th:if="${page.selectable()}" class="entity-editor-actions">
             <span class="text-dim">A member without the team's role is missing here. Link him on the page of the driver.</span>

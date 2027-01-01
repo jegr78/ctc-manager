@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.dto.Channel;
 import org.ctc.discord.dto.ChannelCreateRequest;
@@ -164,6 +165,12 @@ public class DiscordRestClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ListedMember(String nick, MemberUser user, List<String> roles) {
         @Override public String toString() { return "ListedMember[opaque]"; }
+    }
+
+    /** The roles of a member. Unlike {@link #fetchAccessMember} it waits out a rate limit, so never call it under a lock of the database. */
+    public Set<String> fetchMemberRoleIds(String guildId, String userId) throws DiscordApiException {
+        var member = execute(() -> access.get().uri("/guilds/{guildId}/members/{userId}", guildId, userId).retrieve().body(AccessMember.class));
+        return member == null || member.roles() == null ? Set.of() : Set.copyOf(member.roles());
     }
 
     /** Gives the member a role; he may have it already. */

@@ -50,9 +50,11 @@ public class RosterRequestController {
 				redirect.addFlashAttribute("successMessage", "Approved " + outcome.done() + (outcome.done() == 1 ? " request" : " requests"));
 			}
 			if (!outcome.notes().isEmpty()) redirect.addFlashAttribute("warningMessage", "Not approved: " + String.join("; ", outcome.notes()) + ".");
-			RoleFlash.add(redirect, roles.applyMoves());
 		} catch (BusinessRuleException refused) {
 			redirect.addFlashAttribute("errorMessage", refused.getMessage());
+		} finally {
+			// An error can come after some requests were approved.
+			RoleFlash.add(redirect, roles.applyMoves());
 		}
 		return redirect(filter, redirect);
 	}

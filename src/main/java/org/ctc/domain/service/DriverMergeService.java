@@ -26,6 +26,7 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonDriver;
 import org.ctc.domain.model.Team;
 import org.ctc.domain.repository.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,7 @@ public class DriverMergeService {
 	private final DriverAccountService accounts;
 	private final DriverTransferService transfers;
 	private final DriverOrganisationRule organisations;
+	private final ApplicationEventPublisher events;
 
 	@Transactional(readOnly = true)
 	public MergePreview previewMerge(UUID sourceId, UUID targetId) {
@@ -135,6 +137,8 @@ public class DriverMergeService {
 					sd.getSeason().getId(), targetId);
 			if (conflict.isPresent()) {
 				if (sd.isInRoster()) conflict.get().setInRoster(true);
+				boolean left = !organisations.sameEntrant(sd.getSeason(), sd.getTeam(), conflict.get().getTeam());
+				events.publishEvent(new RosterMoved(sd.getSeason().getId(), targetId, left ? sd.getTeam().getId() : null));
 				log.info("Dropping duplicate SeasonDriver for season '{}' during merge of driver [{}] into [{}]",
 						sanitize(sd.getSeason().getName()), sourceId, targetId);
 				sd.getSeason().getSeasonDrivers().remove(sd);
@@ -144,6 +148,7 @@ public class DriverMergeService {
 			} else {
 				sd.setDriver(target);
 				seasonDriverRepository.save(sd);
+				events.publishEvent(new RosterMoved(sd.getSeason().getId(), targetId, null));
 				seasonDriversReassigned++;
 			}
 		}

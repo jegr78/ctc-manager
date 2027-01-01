@@ -161,7 +161,8 @@ public class DriverAccountAdminService {
 			var driverId = choice.getKey();
 			if (choice.getValue() == null || choice.getValue().isBlank()) continue;
 			if (!open.contains(driverId)) {
-				warnings.add(driverService.findById(driverId).getPsnId() + " is not open for this team. Reload the page");
+				warnings.add(drivers.findById(driverId).map(driver -> driver.getPsnId() + " is not open for this team. Reload the page")
+						.orElse("A driver of the page no longer exists. Reload the page"));
 				continue;
 			}
 			try {

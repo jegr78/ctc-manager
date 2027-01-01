@@ -83,6 +83,7 @@ Only the active season changes roles.
 | Request approved: move to another organisation | Remove the old, give the new |
 | Driver page: assign, bring back, remove from season | Same rules |
 | Applied lineup that registers, brings back or moves a driver | Same rules, if the driver has a link (call) |
+| Merge of two drivers | The account that stays gets the role of the remaining roster place and loses that of a dropped one |
 | Rename, rejection, closing, guest start | Nothing |
 | Driver sheet, CSV import, restore, activating a season | Nothing (call) |
 
@@ -114,7 +115,7 @@ Only the active season changes roles.
 
 - `PUT` and `DELETE /guilds/{guild}/members/{user}/roles/{role}`. Both need Manage Roles, which the bot is documented to have, and a
   bot role above the team role. No privileged intent. Both can be repeated safely.
-- HTTP runs after the commit and outside any SQL transaction, with the access client: 5 s timeout, one attempt. After an
+- HTTP runs after the commit and outside any SQL transaction, with the access client: 5 s timeout, rate limits are waited out, one run at a time. After an
   unanswered call the rest of a collective approval is skipped and named.
 - `OutboundPolicy` and the restore lock apply. Logs name driver and team by ID and the error category.
 - Before a removal the app reads the member's current roles. If that fails, it removes nothing and warns.

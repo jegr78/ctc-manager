@@ -12,6 +12,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -62,6 +64,8 @@ public class TeamRoleService {
     private final ImportLockService imports;
     private final EntityManager entityManager;
     private final TransactionTemplate reading;
+    /** One run at a time, so the last change of a roster also decides about the role. */
+    private final ReentrantLock running = new ReentrantLock();
 
     public TeamRoleService(RosterMoves moves, DriverRepository drivers, SeasonRepository seasons, TeamRepository teams,
                            SeasonDriverRepository registrations, SeasonTeamPersonRepository people, DriverOrganisationRule organisations,
@@ -83,12 +87,15 @@ public class TeamRoleService {
         this.reading.setReadOnly(true);
     }
 
+    private static final long WAIT_SECONDS = 60;
+
     private record TeamRole(String team, String roleId) {}
 
     /**
      * What to do with one account.
      *
      * @param who       the driver or his earlier account, in words
+     * @param earlier   whether it is an account the driver no longer has
      * @param driverId  for the log
      * @param account   null without one
      * @param give      null for no role to give; its {@code roleId} is null for a team without one
@@ -96,7 +103,7 @@ public class TeamRoleService {
      * @param leaves    the team the admin reads about when there is nothing to remove, null without a removal
      * @param contact   whether the account belongs to a person of that organisation
      */
-    private record Step(String who, String psnId, UUID driverId, String account, TeamRole give, List<TeamRole> take, String leaves, boolean contact) {}
+    private record Step(String who, boolean earlier, String psnId, UUID driverId, String account, TeamRole give, List<TeamRole> take, String leaves, boolean contact) {}
 
     /** The server with the roles that belong to management or staff. */
     private record Server(String guildId, String managerRoleId, Set<String> reserved) {}
@@ -105,12 +112,12 @@ public class TeamRoleService {
     public RoleReport applyMoves() {
         var drained = moves.drain();
         if (drained.isEmpty()) return new RoleReport(List.of(), List.of());
-        return run(() -> drained.stream().flatMap(move -> afterMove(move).stream()).toList());
+        return run(drained.stream().<Supplier<List<Step>>>map(move -> () -> afterMove(move)).toList());
     }
 
     /** Takes the roles from the account a driver had before, null without one, and gives his present one the role. */
     public RoleReport relink(UUID driverId, String previousUserId) {
-        return run(() -> afterRelink(driverId, previousUserId));
+        return run(List.of(() -> afterRelink(driverId, previousUserId)));
     }
 
     /** Gives the driver the role of his team in the active season. */
@@ -120,7 +127,7 @@ public class TeamRoleService {
 
     /** {@link #give(UUID)} for several drivers in one run, which ends at the first failure that would hit the others too. */
     public RoleReport give(Collection<UUID> driverIds) {
-        return run(() -> driverIds.stream().flatMap(driverId -> afterRelink(driverId, null).stream()).toList());
+        return run(driverIds.stream().<Supplier<List<Step>>>map(driverId -> () -> afterRelink(driverId, null)).toList());
     }
 
     private List<Step> afterMove(RosterMoved move) {
@@ -132,7 +139,7 @@ public class TeamRoleService {
         boolean leaves = left != null && (registration == null || !organisations.sameEntrant(season, registration.getTeam(), left));
         if (registration == null && !leaves) return List.of();
         var give = registration == null ? null : roleOf(registration.getTeam());
-        return List.of(step(driver.getPsnId(), driver, driver.getDiscordUserId(), give, leaves ? left : null, season));
+        return List.of(step(driver.getPsnId(), false, driver, driver.getDiscordUserId(), give, leaves ? left : null, season));
     }
 
     private List<Step> afterRelink(UUID driverId, String previousUserId) {
@@ -143,15 +150,15 @@ public class TeamRoleService {
         if (registration == null) return List.of();
         var steps = new ArrayList<Step>();
         if (previousUserId != null) {
-            steps.add(step("The earlier Discord account of " + driver.getPsnId(), driver, previousUserId, null, registration.getTeam(), season));
+            steps.add(step("The earlier Discord account of " + driver.getPsnId(), true, driver, previousUserId, null, registration.getTeam(), season));
         }
         if (previousUserId == null || driver.getDiscordUserId() != null) {
-            steps.add(step(driver.getPsnId(), driver, driver.getDiscordUserId(), roleOf(registration.getTeam()), null, season));
+            steps.add(step(driver.getPsnId(), false, driver, driver.getDiscordUserId(), roleOf(registration.getTeam()), null, season));
         }
         return steps;
     }
 
-    private Step step(String who, Driver driver, String account, TeamRole give, Team left, Season season) {
+    private Step step(String who, boolean earlier, Driver driver, String account, TeamRole give, Team left, Season season) {
         var organisation = left == null ? List.<Team>of() : organisation(season, left);
         var take = new LinkedHashMap<String, TeamRole>();
         for (var team : organisation) {
@@ -161,7 +168,7 @@ public class TeamRoleService {
         boolean contact = left != null && people.findBySeasonTeamSeasonIdOrderBySortIndexAsc(season.getId()).stream()
                 .filter(person -> account != null && account.equals(person.getDiscordUserId()))
                 .anyMatch(person -> organisation.stream().anyMatch(team -> LineupTargetRules.sameOrganisation(team, person.getSeasonTeam().getTeam())));
-        return new Step(who, driver.getPsnId(), driver.getId(), account, give, List.copyOf(take.values()),
+        return new Step(who, earlier, driver.getPsnId(), driver.getId(), account, give, List.copyOf(take.values()),
                 left == null ? null : left.getParentOrSelf().getShortName(), contact);
     }
 
@@ -194,18 +201,30 @@ public class TeamRoleService {
         return registration.isInRoster() ? registration : null;
     }
 
-    private RoleReport run(Supplier<List<Step>> plan) {
+    /** Reads what to do for each driver right before his calls, because a run can wait for Discord. */
+    private RoleReport run(List<Supplier<List<Step>>> plans) {
+        boolean first = first();
         boolean admitted = imports.tryEnterWriter();
         try {
-            var steps = new ArrayList<Step>();
-            var server = new Server[1];
-            reading.executeWithoutResult(status -> {
-                steps.addAll(plan.get());
-                server[0] = server();
-            });
-            return new Run(admitted && outbound.isEnabled() ? server[0] : null).apply(steps);
+            var run = new Run(first && admitted && outbound.isEnabled() ? reading.execute(status -> server()) : null);
+            for (var plan : plans) {
+                var steps = new ArrayList<Step>();
+                reading.executeWithoutResult(status -> steps.addAll(plan.get()));
+                steps.forEach(run::apply);
+            }
+            return run.report();
         } finally {
             if (admitted) imports.exitWriter();
+            if (first) running.unlock();
+        }
+    }
+
+    private boolean first() {
+        try {
+            return running.tryLock(WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -236,8 +255,7 @@ public class TeamRoleService {
             this.stopped = server == null;
         }
 
-        private RoleReport apply(List<Step> steps) {
-            steps.forEach(this::apply);
+        private RoleReport report() {
             return new RoleReport(List.copyOf(notes), List.copyOf(warnings));
         }
 
@@ -265,7 +283,7 @@ public class TeamRoleService {
                 return;
             }
             var held = new HashSet<String>();
-            if (!call(step, step.leaves(), () -> held.addAll(discord.fetchAccessMember(server.guildId(), step.account()).roles()))) return;
+            if (!call(step, step.leaves(), () -> held.addAll(discord.fetchMemberRoleIds(server.guildId(), step.account())))) return;
             var roles = step.take().stream().filter(role -> held.contains(role.roleId())).toList();
             if (roles.isEmpty()) notes.add(step.who() + " did not have the Discord role of " + step.leaves());
             for (var role : roles) {
@@ -294,11 +312,11 @@ public class TeamRoleService {
             } catch (DiscordApiException failure) {
                 log.warn("The team role of driver {} was not changed: category={}", step.driverId(), failure.category());
                 switch (failure) {
-                    case DiscordNotFoundException gone -> warnings.add(gone.isUnknownMember()
-                            ? "The Discord account of " + step.psnId() + " is not on the server"
-                            : "The Discord role of " + team + " no longer exists. Choose another on the team page");
-                    case DiscordMissingPermissionsException _ -> forbidden(team);
-                    case DiscordAuthException refused when refused.isMissingAccess() -> forbidden(team);
+                    case DiscordNotFoundException gone when gone.isUnknownMember() ->
+                            warnings.add((step.earlier() ? step.who() : "The Discord account of " + step.psnId()) + " is not on the server");
+                    case DiscordNotFoundException _ -> warnings.add("The Discord role of " + team + " no longer exists. Choose another on the team page");
+                    case DiscordMissingPermissionsException _ -> forbidden(step, team);
+                    case DiscordAuthException refused when refused.isMissingAccess() -> forbidden(step, team);
                     default -> {
                         stopped = true;
                         unchanged(step);
@@ -308,12 +326,15 @@ public class TeamRoleService {
             }
         }
 
-        private void forbidden(String team) {
+        private void forbidden(Step step, String team) {
+            if (step.earlier()) unchanged(step);
             warnings.add("The bot may not change the Discord role of " + team + ". Check \"Manage Roles\" and the position of its role");
         }
 
         private void unchanged(Step step) {
-            warnings.add("The Discord role of " + step.psnId() + " was not changed. Change it in Discord");
+            warnings.add(step.earlier()
+                    ? step.who() + ", ID " + step.account() + ", may still have the Discord role of " + step.leaves() + ". Remove it in Discord"
+                    : "The Discord role of " + step.psnId() + " was not changed. Change it in Discord");
         }
     }
 }

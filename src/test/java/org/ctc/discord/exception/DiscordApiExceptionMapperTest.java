@@ -162,7 +162,7 @@ class DiscordApiExceptionMapperTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"Unknown Member,10007,true", "Unknown Role,10011,false", "Unknown Message,10008,false"})
+	@CsvSource({"Unknown Member,10007,true", "Unknown User,10013,true", "Unknown Role,10011,false", "Unknown Message,10008,false"})
 	void givenNotFoundBody_whenFrom_thenOnlyAnUnknownMemberIsMarked(String text, int code, boolean unknownMember) {
 		// when
 		var actual = (DiscordNotFoundException) DiscordApiExceptionMapper.from(

@@ -248,6 +248,7 @@ public class DriverController {
             redirectAttributes.addFlashAttribute("successMessage",
                     "Driver merged: " + source.getPsnId() + " into " + target.getPsnId()
                     + " — " + total + " references reassigned, " + dropped + " duplicates resolved");
+            RoleFlash.add(redirectAttributes, teamRoles.applyMoves());
             return "redirect:/admin/drivers/" + targetId;
         } catch (EntityNotFoundException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage",

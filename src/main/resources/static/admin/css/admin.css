@@ -3273,3 +3273,4 @@ table.race-summary-table { min-width: 1040px; }
 @media (max-width: 700px) {
     .account-row { grid-template-columns: minmax(0, 1fr); }
 }
+.account-row > .field-error { grid-column: 1 / -1; margin: 0; }

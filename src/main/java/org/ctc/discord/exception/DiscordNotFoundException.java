@@ -4,6 +4,7 @@ public final class DiscordNotFoundException extends DiscordApiException {
 
 	private static final int UNKNOWN_MEMBER = 10007;
 	private static final int UNKNOWN_MESSAGE = 10008;
+	private static final int UNKNOWN_USER = 10013;
 
 	private final int code;
 
@@ -22,9 +23,9 @@ public final class DiscordNotFoundException extends DiscordApiException {
 		return code == UNKNOWN_MESSAGE;
 	}
 
-	/** Whether the person is not on the server. */
+	/** Whether the person is not on the server or does not exist. */
 	public boolean isUnknownMember() {
-		return code == UNKNOWN_MEMBER;
+		return code == UNKNOWN_MEMBER || code == UNKNOWN_USER;
 	}
 
 	@Override
