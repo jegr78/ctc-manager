@@ -161,6 +161,17 @@ class DiscordApiExceptionMapperTest {
 		assertThat(actual.isUnknownMessage()).as(text).isEqualTo(unknownMessage);
 	}
 
+	@ParameterizedTest
+	@CsvSource({"Unknown Member,10007,true", "Unknown Role,10011,false", "Unknown Message,10008,false"})
+	void givenNotFoundBody_whenFrom_thenOnlyAnUnknownMemberIsMarked(String text, int code, boolean unknownMember) {
+		// when
+		var actual = (DiscordNotFoundException) DiscordApiExceptionMapper.from(
+				mockRcre(404, "{\"message\":\"" + text + "\",\"code\":" + code + "}"));
+
+		// then
+		assertThat(actual.isUnknownMember()).as(text).isEqualTo(unknownMember);
+	}
+
 	@Test
 	void givenStatus500_whenFrom_thenReturnsDiscordTransientException() {
 		// given

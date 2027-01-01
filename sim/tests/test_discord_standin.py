@@ -296,6 +296,36 @@ class StandinTest(unittest.TestCase):
         time.sleep(0.01)
         self.assertEqual(first, self.call("GET", path), "the page of the matchday film redraws on every difference")
 
+    def test_given_member_when_changing_a_role_then_it_shows_and_repeats_without_harm(self):
+        # given
+        member = self.member("alpha-manager")
+        role = next(r["id"] for r in server.STATE.guild["roles"] if r["name"] == "Test-Bravo")
+        path = "/api/v10/guilds/%s/members/%s" % (self.guild, member)
+        before = self.call("GET", path)["roles"]
+
+        # when
+        self.call("PUT", path + "/roles/" + role)
+        self.call("PUT", path + "/roles/" + role)
+        given = self.call("GET", path)["roles"]
+        self.call("DELETE", path + "/roles/" + role)
+        self.call("DELETE", path + "/roles/" + role)
+
+        # then
+        self.assertEqual(before + [role], given)
+        self.assertEqual(before, self.call("GET", path)["roles"])
+
+    def test_given_unknown_member_or_role_when_changing_a_role_then_discord_codes(self):
+        # given
+        member = self.member("alpha-manager")
+        role = server.STATE.guild["roles"][-1]["id"]
+
+        # when / then
+        for method in ("PUT", "DELETE"):
+            status, body = self.failure(method, "/api/v10/guilds/%s/members/1/roles/%s" % (self.guild, role))
+            self.assertEqual((404, 10007), (status, body["code"]))
+            status, body = self.failure(method, "/api/v10/guilds/%s/members/%s/roles/1" % (self.guild, member))
+            self.assertEqual((404, 10011), (status, body["code"]))
+
     def test_given_unknown_member_when_fetching_then_discord_404(self):
         # when / then
         with self.assertRaises(urllib.error.HTTPError) as failure:

@@ -42,6 +42,8 @@ public class DiscordRestClient {
 	private static final ParameterizedTypeReference<List<Webhook>> WEBHOOK_LIST = new ParameterizedTypeReference<>() {
 	};
 
+	private static final String MEMBER_ROLE = "/guilds/{guildId}/members/{userId}/roles/{roleId}";
+
 	private final RestClient bot;
 	private final RestClient access;
 
@@ -148,6 +150,16 @@ public class DiscordRestClient {
     public record GuildMember(String nick, MemberUser user) {
         @Override public String toString() { return "GuildMember[opaque]"; }
     }
+    /** Gives the member a role; he may have it already. */
+    public void addMemberRole(String guildId, String userId, String roleId) throws DiscordApiException {
+        execute(() -> access.put().uri(MEMBER_ROLE, guildId, userId, roleId).retrieve().toBodilessEntity());
+    }
+
+    /** Takes a role from the member; he may lack it already. */
+    public void removeMemberRole(String guildId, String userId, String roleId) throws DiscordApiException {
+        execute(() -> access.delete().uri(MEMBER_ROLE, guildId, userId, roleId).retrieve().toBodilessEntity());
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record MemberUser(String id, String username, @JsonProperty("global_name") String globalName, Boolean bot) {
         @Override public String toString() { return "MemberUser[opaque]"; }

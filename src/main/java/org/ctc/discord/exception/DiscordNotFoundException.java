@@ -2,20 +2,29 @@ package org.ctc.discord.exception;
 
 public final class DiscordNotFoundException extends DiscordApiException {
 
-	private final boolean unknownMessage;
+	private static final int UNKNOWN_MEMBER = 10007;
+	private static final int UNKNOWN_MESSAGE = 10008;
+
+	private final int code;
 
 	public DiscordNotFoundException(String message, Throwable cause) {
-		this(message, cause, false);
+		this(message, cause, 0);
 	}
 
-	public DiscordNotFoundException(String message, Throwable cause, boolean unknownMessage) {
+	/** {@code code} is Discord's own error code, 0 without one. */
+	public DiscordNotFoundException(String message, Throwable cause, int code) {
 		super(message, cause);
-		this.unknownMessage = unknownMessage;
+		this.code = code;
 	}
 
 	/** Whether only the message is gone, while its webhook and channel still exist. */
 	public boolean isUnknownMessage() {
-		return unknownMessage;
+		return code == UNKNOWN_MESSAGE;
+	}
+
+	/** Whether the person is not on the server. */
+	public boolean isUnknownMember() {
+		return code == UNKNOWN_MEMBER;
 	}
 
 	@Override

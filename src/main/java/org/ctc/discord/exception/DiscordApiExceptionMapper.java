@@ -48,7 +48,6 @@ public final class DiscordApiExceptionMapper {
 	private static final int SERVER_FULL_CODE = 30013;
 	private static final String CATEGORY_FULL_ERROR = "CHANNEL_PARENT_MAX_CHANNELS";
 	private static final int MISSING_PERMISSIONS_CODE = 50013;
-	private static final int UNKNOWN_MESSAGE_CODE = 10008;
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private DiscordApiExceptionMapper() {
@@ -59,8 +58,7 @@ public final class DiscordApiExceptionMapper {
 		return switch (status) {
 			case 401 -> new DiscordAuthException(AUTH_MESSAGE, e);
 			case 403 -> from403(e);
-			case 404 -> new DiscordNotFoundException(NOT_FOUND_MESSAGE, e,
-					Integer.valueOf(UNKNOWN_MESSAGE_CODE).equals(parseDiscordErrorCode(e.getResponseBodyAsString())));
+			case 404 -> new DiscordNotFoundException(NOT_FOUND_MESSAGE, e, parseBody(e.getResponseBodyAsString()).path("code").asInt());
             case 429 -> new DiscordTransientException(TRANSIENT_MESSAGE, e, true);
 			case 400 -> from400(e);
 			default -> status >= 400 && status < 500 && status != 408
