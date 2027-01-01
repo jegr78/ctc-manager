@@ -29,6 +29,7 @@ import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.stats.StatsCandidates;
 import org.ctc.domain.stats.StatsChoice;
+import org.ctc.domain.stats.StatsFormat;
 import org.ctc.domain.stats.StatsLookupException;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.StatsScope;
@@ -157,10 +158,10 @@ public class TeamStatsService {
         Predicate<Team> own = candidate -> candidate != null && season.activeTeam(candidate).getId().equals(team.getId());
         var playoffResult = playoffs.findAllBySeasonId(seasonId).stream().map(playoff -> playoffResult(playoff.getRounds(), own))
                 .filter(Objects::nonNull).findFirst().orElse(null);
-        return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(),
+        return new TeamStats(team.getId(), team.getName(), team.getShortName(), period, index + 1, table.size(),
                 row.getGroup() == null ? null : row.getGroup().getName(), row.getPlayed(), row.getWins(), row.getDraws(),
                 row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(), races(Map.of(seasonId, own)),
-                playoffResult, 0, null, 0, 0, topDrivers(Map.of(seasonId, own)), seasonId);
+                playoffResult, 0, null, 0, 0, 0, topDrivers(Map.of(seasonId, own)), seasonId);
     }
 
     private TeamStats alltime(Team team, StatsPeriod period, Map<UUID, Map<UUID, Integer>> finalPlaces) {
@@ -195,9 +196,9 @@ public class TeamStatsService {
             }
         }
         String best = bestResult(bestRank, bestCount, bestSeason);
-        return new TeamStats(team.getId(), team.getName(), period, index + 1, table.size(), null, row.getPlayed(), row.getWins(),
+        return new TeamStats(team.getId(), team.getName(), team.getShortName(), period, index + 1, table.size(), null, row.getPlayed(), row.getWins(),
                 row.getDraws(), row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints(),
-                races(ownBySeason), null, seasonCount, best, appearances, titles, topDrivers(ownBySeason), profileSeason);
+                races(ownBySeason), null, seasonCount, best, bestRank, appearances, titles, topDrivers(ownBySeason), profileSeason);
     }
 
     /**
@@ -238,7 +239,7 @@ public class TeamStatsService {
     /** "1st in X" for one season with the best result, "1st (2×, latest X)" when several seasons share it; null without a rank. */
     static String bestResult(int rank, int seasons, String latest) {
         if (rank == 0) return null;
-        return seasons == 1 ? ordinal(rank) + " in " + latest : ordinal(rank) + " (" + seasons + "×, latest " + latest + ")";
+        return seasons == 1 ? StatsFormat.ordinal(rank) + " in " + latest : StatsFormat.ordinal(rank) + " (" + seasons + "×, latest " + latest + ")";
     }
 
     private List<StandingsService.TeamStanding> regularStandings(UUID seasonId) {
@@ -276,13 +277,13 @@ public class TeamStatsService {
         }
         if (last == null) return null;
         var settled = PlayoffPlaces.withoutMatch(rounds).stream().filter(place -> own.test(place.team())).findFirst();
-        if (settled.isPresent()) return ordinal(settled.get().place()) + " place";
+        if (settled.isPresent()) return StatsFormat.ordinal(settled.get().place()) + " place";
         var round = last.getRound();
         int best = PlayoffField.of(rounds).bestPlace(round);
         if (round.getBestPlace() > 1 && round.getMatchups().size() == 1 && last.getWinner() != null) {
-            return ordinal(own.test(last.getWinner()) ? best : best + 1) + " place";
+            return StatsFormat.ordinal(own.test(last.getWinner()) ? best : best + 1) + " place";
         }
-        if (last.isNotPlayed()) return ordinal(best) + " place";
+        if (last.isNotPlayed()) return StatsFormat.ordinal(best) + " place";
         if (lastOnMainPath == null) return round.getLabel();
         return lastOnMainPath.getRound().getLabel();
     }
@@ -326,11 +327,6 @@ public class TeamStatsService {
     private static <T> int indexOf(List<T> rows, Predicate<T> match) {
         for (int index = 0; index < rows.size(); index++) if (match.test(rows.get(index))) return index;
         return -1;
-    }
-
-    static String ordinal(int rank) {
-        String suffix = rank % 100 >= 11 && rank % 100 <= 13 ? "th" : switch (rank % 10) { case 1 -> "st"; case 2 -> "nd"; case 3 -> "rd"; default -> "th"; };
-        return rank + suffix;
     }
 
     private static List<UUID> ids(List<Season> list) { return list.stream().map(Season::getId).toList(); }

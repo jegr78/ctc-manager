@@ -139,6 +139,7 @@ class TeamStatsServiceIT {
         // when
         var stats = service.stats("t-stt" + suffix + "_hom", period());
         // then
+        assertThat(stats.bestPlace()).as("only alltime").isZero();
         var table = tx.execute(status -> standings.calculateStandings(phases.findRegularPhase(fixture.season().getId()).getId(), null));
         var row = table.stream().filter(standing -> standing.getTeam().getId().equals(fixture.homeTeam().getId())).findFirst().orElseThrow();
         assertThat(stats.rank()).as("the rank is the team's position in the website standings").isEqualTo(table.indexOf(row) + 1).isEqualTo(3);
@@ -245,6 +246,8 @@ class TeamStatsServiceIT {
                 .isEqualTo(List.of(row.getPlayed(), row.getWins(), row.getLosses(), row.getPointsFor(), row.getPointsAgainst(), row.getPoints()));
         assertThat(stats.seasons()).isEqualTo(1);
         assertThat(stats.bestResult()).as("first in the table, beaten in the final").isEqualTo("2nd in " + StatsPeriod.StatsSeason.title(season()));
+        assertThat(stats.bestPlace()).isEqualTo(2);
+        assertThat(stats.shortName()).isEqualTo(fixture.awayTeam().getShortName());
         assertThat(stats.playoffAppearances()).isEqualTo(1);
         assertThat(stats.titles()).isZero();
         assertThat(stats.topDrivers()).containsExactly(top(2, "TSTC" + suffix, 33));

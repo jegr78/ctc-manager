@@ -11,6 +11,7 @@ import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.repository.PlayoffMatchupRepository;
 import org.ctc.domain.repository.PlayoffRoundRepository;
+import org.ctc.domain.stats.StatsFormat;
 import org.springframework.stereotype.Component;
 
 /**
@@ -51,7 +52,7 @@ class PlayoffTreeBuilder {
 				default -> "Quarterfinal";
 			};
 		}
-		return matchupCount == 1 ? TeamStatsService.ordinal(bestPlace) + " Place Match"
+		return matchupCount == 1 ? StatsFormat.ordinal(bestPlace) + " Place Match"
 				: PlayoffRaceNames.range(bestPlace, Math.addExact(bestPlace, Math.multiplyExact(2, matchupCount)) - 1);
 	}
 

@@ -50,8 +50,8 @@ class StatsInteractionHandlerTest {
         var teamId = UUID.randomUUID();
         when(drivers.stats("Test_driver", StatsScope.ALLTIME, null)).thenReturn(new DriverStats(driverId, "Test_driver", null,
                 StatsPeriod.of(null, List.of(), false), 1, 2, 10, 1, 1, 1, 0, 0, 1, 1.0, 0, 0, 1, List.of(), 0, PROFILE_SEASON));
-        when(teams.stats("Test Alpha", StatsScope.ALLTIME, null)).thenReturn(new TeamStats(teamId, "Test Alpha", StatsPeriod.of(null, List.of(), false),
-                1, 2, null, 1, 1, 0, 0, 10, 5, 3, 2, null, 1, null, 0, 0, List.of(), PROFILE_SEASON));
+        when(teams.stats("Test Alpha", StatsScope.ALLTIME, null)).thenReturn(new TeamStats(teamId, "Test Alpha", "T-ALF", StatsPeriod.of(null, List.of(), false),
+                1, 2, null, 1, 1, 0, 0, 10, 5, 3, 2, null, 1, null, 0, 0, 0, List.of(), PROFILE_SEASON));
         when(teams.identify("Test Alpha")).thenReturn(new TeamStatsService.TeamRef(teamId, "Test Alpha"));
         when(links.driverCareer(driverId)).thenReturn("https://example.test/driver/test-driver.html");
         when(links.teamCareer(teamId)).thenReturn("https://example.test/team/t-alf.html");
@@ -100,8 +100,8 @@ class StatsInteractionHandlerTest {
         when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
         var season = new Season("CTC", 2026, 1);
         season.setId(UUID.randomUUID());
-        var team = new TeamStats(UUID.randomUUID(), "Test_Alpha", StatsPeriod.of(season, List.of(season), false), 3, 10, "Group A", 8, 5, 1, 2,
-                400, 350, 16, 16, "Semifinal", 0, null, 0, 0, List.of(new TeamStats.TopDriver(java.util.UUID.randomUUID(), "Test_one", 120)), PROFILE_SEASON);
+        var team = new TeamStats(UUID.randomUUID(), "Test_Alpha", "T-ALF", StatsPeriod.of(season, List.of(season), false), 3, 10, "Group A", 8, 5, 1, 2,
+                400, 350, 16, 16, "Semifinal", 0, null, 0, 0, 0, List.of(new TeamStats.TopDriver(java.util.UUID.randomUUID(), "Test_one", 120)), PROFILE_SEASON);
         when(teams.stats("Test_Alpha", StatsScope.SEASON, season.getId().toString())).thenReturn(team);
         when(links.team(team.teamId(), PROFILE_SEASON)).thenReturn("https://example.test/season/2026-1-ctc/team/t-alf.html");
         // when
@@ -124,8 +124,8 @@ class StatsInteractionHandlerTest {
     @Test
     void givenAlltimeTeamWithoutPlayoffs_whenRendering_thenLeaveOutZeroPlayoffFiguresAndShowTheShortTitles() {
         // given
-        var team = new TeamStats(UUID.randomUUID(), "Test Alpha", StatsPeriod.of(null, List.of(), false), 1, 3, null, 6, 5, 0, 1,
-                499, 365, 15, 8, null, 2, "1st (2×, latest Test CTC Archive 2026)", 0, 0, List.of(), null);
+        var team = new TeamStats(UUID.randomUUID(), "Test Alpha", "T-ALF", StatsPeriod.of(null, List.of(), false), 1, 3, null, 6, 5, 0, 1,
+                499, 365, 15, 8, null, 2, "1st (2×, latest Test CTC Archive 2026)", 1, 0, 0, List.of(), null);
         // when
         var embed = StatsEmbeds.team(team, null);
         // then
@@ -334,8 +334,8 @@ class StatsInteractionHandlerTest {
     }
 
     private static TeamStats team(UUID id, Season season) {
-        return new TeamStats(id, "Test Alpha", StatsPeriod.of(season, season == null ? List.of() : List.of(season), false), 1, 2, null, 1, 1, 0, 0, 10, 5,
-                3, 2, null, 1, null, 0, 0, List.of(), PROFILE_SEASON);
+        return new TeamStats(id, "Test Alpha", "T-ALF", StatsPeriod.of(season, season == null ? List.of() : List.of(season), false), 1, 2, null, 1, 1, 0, 0, 10, 5,
+                3, 2, null, 1, null, 0, 0, 0, List.of(), PROFILE_SEASON);
     }
 
     private static StoredTeamCards.StoredCard card(UUID team) {
