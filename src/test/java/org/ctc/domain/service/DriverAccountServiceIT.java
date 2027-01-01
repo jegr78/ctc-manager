@@ -160,6 +160,16 @@ class DriverAccountServiceIT {
 	}
 
 	@Test
+	void givenSourceWithEarlierPsnId_whenMerge_thenTheTargetKeepsIt() {
+		String earlier = first.getPsnId() + "_old";
+		tx.executeWithoutResult(status -> drivers.findById(first.getId()).orElseThrow().addAlias(earlier));
+
+		merges.merge(first.getId(), second.getId());
+
+		assertThat(drivers.findByAliasIgnoreCase(earlier)).get().extracting(Driver::getId).isEqualTo(second.getId());
+	}
+
+	@Test
 	void givenTwoAccounts_whenMerge_thenRefused() {
 		link(first, account);
 		link(second, other());

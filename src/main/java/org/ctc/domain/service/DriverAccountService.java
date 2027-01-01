@@ -102,8 +102,11 @@ public class DriverAccountService {
 	/** Keeps the accounts of both drivers as they are until the transaction of the caller ends, and checks them. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void lockForMerge(Driver source, Driver target) {
-		lock(source);
-		lock(target);
+		lockLinking();
+		entityManager.flush();
+		// A refresh would load the aliases of the source, and its removal would then delete them.
+		source.setDiscordUserId(drivers.findDiscordUserIdById(source.getId()));
+		target.setDiscordUserId(drivers.findDiscordUserIdById(target.getId()));
 		requireOneAccount(source, target);
 	}
 
