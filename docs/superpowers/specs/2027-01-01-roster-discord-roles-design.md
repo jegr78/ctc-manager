@@ -14,6 +14,9 @@ between driver and Discord account, which a person sets.
 
 - `/roster` and its dialog stay as they are. Only management links a driver to an account, in CTC Manager.
 - Leaving the roster removes the role directly.
+- A page links many drivers at once, team by team, from the members who hold the team's role.
+- The app fills in an account wherever the name leads to exactly one. Nothing is stored before the admin saves.
+- The bot gets the Server Members intent, because Discord gives the member list only with it.
 
 ## Goals
 
@@ -23,9 +26,9 @@ between driver and Discord account, which a person sets.
 
 ## Non-goals and anti-goals
 
-- No automatic link by name. The role opens the private team channel and counts for `/picks` and `/lineup`, so a wrong match
+- No link by name without an admin's click. The role opens the private team channel and counts for `/picks` and `/lineup`, so a wrong match
   lets a stranger in.
-- No bulk comparison of all roles with all rosters, and no list of all drivers without a link.
+- No bulk comparison of all roles with all rosters.
 - The Discord account of a driver never appears on the website, in `/stats`, in racecast data or in logs.
 
 ## Approaches
@@ -41,13 +44,33 @@ between driver and Discord account, which a person sets.
 
 - `Driver.discordUserId`, optional, 17 to 20 digits, unique. It is not per season.
 - **Roster requests page:** a request to add or bring back a driver without a link offers the optional field "Discord account" with
-  the member search of the signup review. The search runs only on click, and nothing is preselected. A linked driver shows the account.
+  the member search of the signup review. It is filled in if there is a suggestion, and the page says so. A linked driver shows the account.
 - The link is stored in the transaction of the approval. An account that belongs to another driver refuses the approval and names
   that driver. So does choosing an existing driver who has a different account.
 - **Approve selected** uses stored links only. Its result names the new drivers without an account (call).
 - **Driver page:** the same field sets, changes or clears the link, also for drivers who are in a roster already. In the active
   season a new link gives the role, and changing or clearing it takes the role from the old account (call).
 - **Merge:** the remaining driver takes over the link if it has none. Two different accounts refuse the merge until one is cleared (call).
+
+## Suggestions
+
+- Names are compared as for duplicate drivers: without team tags, separators and case, over PSN ID, nickname and earlier PSN IDs on
+  one side and username, global name and server nickname on the other.
+- First come members with the team's role, equal names before similar ones, then equal names on the whole server.
+- There is a suggestion only if exactly one member fits. Bots and accounts linked already are left out, and two drivers never get
+  the same one.
+- The list is read when a page needs it and is not stored. Without the intent or without an answer the pages work without
+  suggestions and say why.
+
+## Linking many drivers
+
+- `/admin/drivers/discord-accounts`, reached from the driver list. It opens with the first team that has drivers without an account.
+- It shows the drivers in the roster of one organisation in the active season who have neither an account nor the mark "Not on Discord".
+- Each has a select with the members who hold a role of that organisation, similar names first, the suggestion selected, and the
+  entry "Not on Discord". Members without the role are found through the driver page.
+- One click stores the team. A refused row stays with its reason and does not stop the others. Every stored link gives the role
+  by the rules below, which changes nothing for a member who has it.
+- "Not on Discord" is stored at the driver and ends with a link. The driver page can take it back.
 
 ## When roles change
 
@@ -95,7 +118,7 @@ Only the active season changes roles.
   unanswered call the rest of a collective approval is skipped and named.
 - `OutboundPolicy` and the restore lock apply. Logs name driver and team by ID and the error category.
 - Before a removal the app reads the member's current roles. If that fails, it removes nothing and warns.
-- V78 adds the column. Backup schema 45 carries it, older archives restore without links, and the archive check and the data audit
+- V78 adds the account and the mark. Backup schema 45 carries them, older archives restore without links, and the archive check and the data audit
   use the same rule for the value.
 - The Discord stand-in of the simulation learns both calls. Labels used by the video guides stay unchanged.
 
