@@ -131,6 +131,93 @@ class StoredTeamCardsTest {
 	}
 
 	@Test
+	void givenBackgroundsInTwoSeasons_whenReadingTheNewest_thenItIsTheLaterSeason() throws IOException {
+		// given
+		background(enter(older, alpha), 1);
+		background(enter(newer, alpha), 2);
+		// when / then
+		assertThat(cards.newestStatsBackground(alpha.getId())).get().isEqualTo(png(2));
+		assertThat(cards.statsBackground(alpha.getId(), older.getId())).get().isEqualTo(png(1));
+	}
+
+	@Test
+	void givenNewestSeasonWithoutBackground_whenReading_thenTheOlderOneCountsOnlyAlltime() throws IOException {
+		// given
+		background(enter(older, alpha), 1);
+		enter(newer, alpha);
+		// when / then
+		assertThat(cards.newestStatsBackground(alpha.getId())).isPresent();
+		assertThat(cards.statsBackground(alpha.getId(), newer.getId())).isEmpty();
+	}
+
+	@Test
+	void givenParentThatNeverRacedItself_whenReadingTheNewest_thenItsSubTeamLendsTheBackground() throws IOException {
+		// given
+		background(enter(older, sub("Test Alpha C")), 1);
+		background(enter(newer, sub("Test Alpha B")), 2);
+		background(enter(newer, sub("Test Alpha A")), 3);
+		// when / then
+		assertThat(cards.newestStatsBackground(alpha.getId())).as("the latest season, the first name").get().isEqualTo(png(3));
+	}
+
+	@Test
+	void givenParentWithAnOlderBackgroundOfItsOwn_whenReadingTheNewest_thenItWinsOverANewerSubTeam() throws IOException {
+		// given
+		background(enter(older, alpha), 1);
+		background(enter(newer, sub("Test Alpha A")), 2);
+		// when / then
+		assertThat(cards.newestStatsBackground(alpha.getId())).get().isEqualTo(png(1));
+	}
+
+	@Test
+	void givenReplacedTeam_whenReadingItsBackground_thenEmpty() throws IOException {
+		// given
+		var replaced = enter(newer, alpha);
+		replaced.setSuccessor(enter(newer, team("Test Bravo", "T-ALF")));
+		background(replaced, 1);
+		// when / then
+		assertThat(cards.newestStatsBackground(alpha.getId())).as("the file is that of the successor").isEmpty();
+	}
+
+	@Test
+	void givenUnusableBackgroundOrOnlyATeamCard_whenReading_thenEmpty() throws IOException {
+		// given
+		var entry = enter(newer, alpha);
+		store(entry, PNG);
+		assertThat(cards.newestStatsBackground(alpha.getId())).as("the team card does not step in").isEmpty();
+		var file = background(entry, 1);
+		Files.write(file, new byte[0]);
+		assertThat(cards.newestStatsBackground(alpha.getId())).as("empty file").isEmpty();
+		Files.writeString(file, "not a png at all");
+		assertThat(cards.newestStatsBackground(alpha.getId())).as("foreign content").isEmpty();
+		Files.write(file, PNG);
+		try (var large = new RandomAccessFile(file.toFile(), "rw")) {
+			large.setLength(PickGatewayMessage.Image.MAX_BYTES + 1L);
+		}
+		// when / then
+		assertThat(cards.newestStatsBackground(alpha.getId())).as("above the limit").isEmpty();
+	}
+
+	private Team sub(String name) {
+		var sub = team(name, name);
+		sub.setParentTeam(alpha);
+		alpha.getSubTeams().add(sub);
+		return sub;
+	}
+
+	private Path background(SeasonTeam entry, int mark) throws IOException {
+		var file = files.statsBackgroundFile(entry);
+		Files.createDirectories(file.getParent());
+		return Files.write(file, png(mark));
+	}
+
+	private static byte[] png(int mark) {
+		byte[] png = PNG.clone();
+		png[png.length - 1] = (byte) mark;
+		return png;
+	}
+
+	@Test
 	void givenTeamsWithAndWithoutCard_whenListingChoices_thenOfferEachTeamWithACardOnce() throws IOException {
 		// given
 		var bravo = team("Test Bravo", "T-BRV");
