@@ -18,6 +18,7 @@ import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamManagementService;
+import org.ctc.domain.service.TeamCardFiles;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -123,14 +124,14 @@ public class TeamCardController {
 			return ResponseEntity.notFound().build();
 		}
 
-		return attachment(new FileSystemResource(file), MediaType.IMAGE_PNG, TeamCardService.fileName(seasonTeam) + "-card.png");
+		return attachment(new FileSystemResource(file), MediaType.IMAGE_PNG, TeamCardFiles.fileName(seasonTeam) + "-card.png");
 	}
 
 	@GetMapping("/matchday/{matchdayId}/{seasonTeamId}")
 	public ResponseEntity<byte[]> downloadForMatchday(@PathVariable UUID matchdayId, @PathVariable UUID seasonTeamId) throws IOException {
 		var seasonTeam = teamManagementService.findSeasonTeamById(seasonTeamId);
 		byte[] png = matchdayTeamCards.card(seasonTeam, matchdayId);
-		return attachment(png, MediaType.IMAGE_PNG, TeamCardService.fileName(seasonTeam) + "-card.png");
+		return attachment(png, MediaType.IMAGE_PNG, TeamCardFiles.fileName(seasonTeam) + "-card.png");
 	}
 
 	@GetMapping("/matchday/{matchdayId}/download-all")
@@ -160,7 +161,7 @@ public class TeamCardController {
 				String cardPath = teamCardService.getCardPath(st);
 				Path file = Paths.get(uploadDir).toAbsolutePath().normalize()
 						.resolve(cardPath.substring("/uploads/".length()));
-				String entryName = TeamCardService.fileName(st) + "-card.png";
+				String entryName = TeamCardFiles.fileName(st) + "-card.png";
 				if (Files.exists(file) && written.add(entryName)) {
 					zip.putNextEntry(new ZipEntry(entryName));
 					Files.copy(file, zip);

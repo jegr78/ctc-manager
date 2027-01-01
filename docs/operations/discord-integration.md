@@ -184,7 +184,7 @@ The answer names date and season of the card. Until a new season has cards, `/te
 A team without any card is missing from the suggestions.
 
 `/stats team` writes the current figures onto a background in the design of the season. "Generate" and "Generate All" store it
-together with the Team Card, so each season needs it once, and again after a change of logo or colors. Figures never need
+together with the Team Card, so each season needs it once, and again after a change of logo or colors or after a team was replaced. Figures never need
 a new one. Alltime shows the design of the team's newest season. Figures of a sub-team count for its parent there, so name
 and design are those of the parent. Without a background the answer is text only. The Team Cards page names the teams that
 lack one. After the update to the first release with this card, run "Generate All" once for every season.

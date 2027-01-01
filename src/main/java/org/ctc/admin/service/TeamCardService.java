@@ -38,6 +38,7 @@ import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
+import org.ctc.domain.service.TeamCardFiles;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -247,17 +248,8 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	public String generateCard(SeasonTeam seasonTeam) throws IOException {
-		String html = currentCardHtml(seasonTeam);
-
-		Path outputFile = cardFile(seasonTeam);
-		// NP: uploadDir is an absolute configured path; storagePath is always non-empty —
-		// outputFile is never a root path, so getParent() is guaranteed non-null.
-		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
-		Files.createDirectories(outputFile.getParent());
-
-		SandboxedHtmlRenderer.replace(outputFile, rendered(html));
-
-		log.info("Generated team card: {}", outputFile);
+		store(cardFile(seasonTeam), rendered(currentCardHtml(seasonTeam)));
+		log.info("Generated team card of season team {}", seasonTeam.getId());
 		return getCardPath(seasonTeam);
 	}
 
@@ -335,8 +327,7 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	public String getCardPath(SeasonTeam seasonTeam) {
-		return "/uploads/team-cards/" + seasonTeam.getSeason().getId() + "/"
-				+ fileName(seasonTeam) + ".png";
+		return "/uploads/" + TeamCardFiles.card(seasonTeam);
 	}
 
 	public boolean cardExists(SeasonTeam seasonTeam) {
@@ -344,11 +335,11 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	Path cardFile(SeasonTeam seasonTeam) {
-		return uploadDir.resolve(getCardStoragePath(seasonTeam));
+		return uploadDir.resolve(TeamCardFiles.card(seasonTeam));
 	}
 
 	Path statsBackgroundFile(SeasonTeam seasonTeam) {
-		return cardFile(seasonTeam).resolveSibling("stats").resolve(fileName(seasonTeam) + ".png");
+		return uploadDir.resolve(TeamCardFiles.statsBackground(seasonTeam));
 	}
 
 	/** Whether {@code /stats team} has to answer without a card until the team's card is generated again. */
@@ -358,21 +349,8 @@ public class TeamCardService implements TemplateManageable {
 
 	/** Not a replaced team or the parent of a sub-team that takes part, because its file name can be that of the other one. */
 	private static boolean hasStatsBackground(SeasonTeam seasonTeam) {
-		return !seasonTeam.isReplaced() && teamsWithCard(seasonTeam.getSeason()).contains(seasonTeam);
-	}
-
-	private String getCardStoragePath(SeasonTeam seasonTeam) {
-		return "team-cards/" + seasonTeam.getSeason().getId() + "/"
-				+ fileName(seasonTeam) + ".png";
-	}
-
-	/** The short name of the team without characters that a path or a download header could misread. */
-	public static String fileName(SeasonTeam seasonTeam) {
-		return sanitizeFilename(seasonTeam.getTeam().getShortName());
-	}
-
-	private static String sanitizeFilename(String name) {
-		return name.replaceAll("[^a-zA-Z0-9._-]", "_");
+		return !seasonTeam.isReplaced() && teamsWithCard(seasonTeam.getSeason()).stream()
+				.anyMatch(entry -> entry.getId().equals(seasonTeam.getId()));
 	}
 
 	String computeGradientColor(String primary, String secondary, String accent) {

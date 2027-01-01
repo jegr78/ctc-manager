@@ -669,6 +669,8 @@ public class SeasonManagementService {
 
         predecessorSt.setSuccessor(successorSt);
         predecessorSt.setReplacedAt(replacedAt);
+        // The successor can have the same file name and must not appear with the old logo.
+        fileStorageService.deleteAfterCommit("/uploads/" + TeamCardFiles.statsBackground(predecessorSt));
         seasonTeamRepository.save(predecessorSt);
         movePeople(predecessorSt.getId(), successorSt.getId());
         // Standings resolve the predecessor's matches to the successor, so the successor takes each place.

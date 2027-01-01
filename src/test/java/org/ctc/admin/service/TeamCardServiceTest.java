@@ -284,6 +284,20 @@ class TeamCardServiceTest {
 	}
 
 	@Test
+	void givenSecondObjectOfTheSameEntry_whenGenerating_thenItStillGetsItsBackground() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var listed = background.enter("Test Racing Alpha", "T-ALF", "#ff8000");
+		var loadedAgain = new SeasonTeam(background.season, listed.getTeam());
+		loadedAgain.setId(listed.getId());
+
+		// when / then
+		assertThat(background.cards.lacksStatsBackground(loadedAgain)).isTrue();
+		background.cards.generateWithStatsBackground(loadedAgain);
+		assertThat(background.cards.lacksStatsBackground(loadedAgain)).isFalse();
+	}
+
+	@Test
 	void givenSeasonOfFifteenTeams_whenGeneratingAllAgainUnchanged_thenNothingIsRenderedTwice() throws Exception {
 		// given
 		var background = new BackgroundFixture();
