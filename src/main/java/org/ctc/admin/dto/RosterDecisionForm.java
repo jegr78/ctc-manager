@@ -20,4 +20,6 @@ public class RosterDecisionForm {
 	/** The team the confirmed move names. */
 	private UUID movedFrom;
 	private String reason = "";
+	/** The Discord account to link, blank for none. */
+	private String discordUserId = "";
 }

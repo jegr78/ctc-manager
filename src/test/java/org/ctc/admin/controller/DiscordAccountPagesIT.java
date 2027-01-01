@@ -2,6 +2,7 @@ package org.ctc.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,18 +21,28 @@ import org.ctc.discord.DiscordRestClient.GuildMember;
 import org.ctc.discord.DiscordRestClient.ListedMember;
 import org.ctc.discord.DiscordRestClient.MemberUser;
 import org.ctc.discord.exception.DiscordAuthException;
+import org.ctc.discord.exception.DiscordNotFoundException;
 import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.domain.model.Driver;
+import org.ctc.domain.model.LineupPayload;
+import org.ctc.domain.model.RosterRequest;
+import org.ctc.domain.model.RosterRequestKind;
+import org.ctc.domain.model.RosterRequestStatus;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.Team;
+import org.ctc.domain.picks.ManagementPickActor;
 import org.ctc.domain.repository.DriverRepository;
+import org.ctc.domain.repository.RosterRequestRepository;
 import org.ctc.domain.repository.SeasonRepository;
 import org.ctc.domain.repository.TeamRepository;
 import org.ctc.domain.service.DriverAccountService;
 import org.ctc.domain.service.DriverService;
+import org.ctc.domain.service.LineupSubmissionService;
+import org.ctc.domain.service.PickSessionEpoch;
 import org.ctc.testsupport.CtcDevSpringBootContext;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,6 +72,9 @@ class DiscordAccountPagesIT {
     @Autowired TeamRepository teams;
     @Autowired DriverRepository drivers;
     @Autowired DriverService driverService;
+    @Autowired RosterRequestRepository requests;
+    @Autowired LineupSubmissionService lineups;
+    @Autowired PickSessionEpoch epoch;
     @Autowired DriverAccountService accounts;
 
     private final String id = UUID.randomUUID().toString().substring(0, 6);
@@ -85,6 +100,7 @@ class DiscordAccountPagesIT {
             driver = helper.createDriver("TAM" + id + "_Falken" + id, "Test Falken");
         });
         when(discord.fetchAccessMember(any(), any())).thenReturn(new AccessMember(null, List.of(ROLE)));
+        when(discord.fetchGuildMember(any(), any())).thenThrow(new DiscordNotFoundException("gone", null, 10007));
         members(member(account, "falken" + id, ROLE));
     }
 
@@ -114,7 +130,7 @@ class DiscordAccountPagesIT {
     void givenLinkedDriver_whenOpeningThePage_thenNamesTheAccountWithoutReadingTheMemberList() throws Exception {
         assign();
         accounts.change(driver.getId(), account, null);
-        when(discord.fetchGuildMember(GUILD, account)).thenReturn(new GuildMember("Nick", new MemberUser(account, "falken", null, false)));
+        doReturn(new GuildMember("Nick", new MemberUser(account, "falken", null, false))).when(discord).fetchGuildMember(GUILD, account);
 
         var page = driverPage();
 
@@ -199,6 +215,148 @@ class DiscordAccountPagesIT {
                 .param("seasonId", season.getId().toString()).param("teamId", main.getId().toString()));
 
         assertThat(messages.get("successMessage").toString()).endsWith(driver.getPsnId() + " has the Discord role of " + main.getShortName());
+    }
+
+    @Test
+    void givenRequestForANewDriver_whenOpened_thenTheSuggestionIsFilledInAndApprovingLinksHim() throws Exception {
+        var fresh = "Zyx" + id;
+        members(member(account, "zyx" + id, ROLE));
+        var request = request(RosterRequestKind.ADD, null, fresh);
+
+        var form = requestForm(request);
+
+        assertThat(form.select("input[name=discordUserId]").val()).isEqualTo(account);
+        assertThat(form.text()).contains("Suggested by name: zyx" + id + ". Check it");
+
+        var messages = send(decision(request, "approve", form).param("discordUserId", account));
+
+        assertThat(drivers.findByPsnId(fresh).orElseThrow().getDiscordUserId()).isEqualTo(account);
+        assertThat(messages.get("successMessage").toString()).contains("joined the roster").endsWith(fresh + " has the Discord role of " + main.getShortName());
+        verify(discord).addMemberRole(GUILD, account, ROLE);
+    }
+
+    @Test
+    void givenLinkedDriver_whenOpened_thenThePageNamesTheAccountInsteadOfAField() throws Exception {
+        accounts.change(driver.getId(), account, null);
+        doReturn(new GuildMember("Nick", new MemberUser(account, "falken", null, false))).when(discord).fetchGuildMember(GUILD, account);
+        var request = request(RosterRequestKind.ADD, driver, null);
+
+        var item = requestItem(request);
+
+        assertThat(item.select("input[name=discordUserId]")).isEmpty();
+        assertThat(item.text()).contains("Discord account: Nick");
+        verify(discord, never()).listGuildMembers(any(), any());
+    }
+
+    @Test
+    void givenRemoval_whenOpened_thenItSaysWhatHappensToTheRole() throws Exception {
+        assign();
+        var request = request(RosterRequestKind.REMOVE, driver, null);
+        assertThat(requestItem(request).text()).contains("No Discord account linked. Check the role in Discord");
+
+        accounts.change(driver.getId(), account, null);
+        assertThat(requestItem(request).text()).contains("Removes the Discord role of " + main.getShortName() + " from " + account);
+
+        var messages = send(decision(request, "approve", requestForm(request)));
+
+        assertThat(messages.get("successMessage").toString()).endsWith(driver.getPsnId() + " no longer has the Discord role of " + main.getShortName());
+        verify(discord).removeMemberRole(GUILD, account, ROLE);
+    }
+
+    @Test
+    void givenRefusedAccount_whenApproving_thenTheTypedTextStays() throws Exception {
+        var request = request(RosterRequestKind.ADD, driver, null);
+
+        var page = Jsoup.parse(mvc.perform(decision(request, "approve", requestForm(request)).param("discordUserId", "falk")).andReturn()
+                .getResponse().getContentAsString());
+
+        assertThat(page.select("#request-" + request + " input[name=discordUserId]").val()).isEqualTo("falk");
+        assertThat(page.select("#request-" + request + " .field-error").text()).contains("must have 17 to 20 digits");
+    }
+
+    @Test
+    void givenDiscordFailure_whenApproving_thenTheRequestIsApprovedWithAWarning() throws Exception {
+        accounts.change(driver.getId(), account, null);
+        doThrow(new DiscordTransientException("slow", null)).when(discord).addMemberRole(any(), any(), any());
+        var request = request(RosterRequestKind.ADD, driver, null);
+
+        var messages = send(decision(request, "approve", requestForm(request)));
+
+        assertThat(messages.get("successMessage").toString()).contains("joined the roster");
+        assertThat(messages.get("warningMessage")).isEqualTo("The Discord role of " + driver.getPsnId() + " was not changed. Change it in Discord");
+        assertThat(requests.findById(request).orElseThrow().getStatus()).isEqualTo(RosterRequestStatus.APPROVED);
+    }
+
+    @Test
+    void givenSelectedRequests_whenApprovingTogether_thenRolesFollowAndDriversWithoutAccountAreNamed() throws Exception {
+        accounts.change(driver.getId(), account, null);
+        var fresh = "Zyx" + id;
+        var known = request(RosterRequestKind.ADD, driver, null);
+        var created = request(RosterRequestKind.ADD, null, fresh);
+        var page = page("/admin/roster-requests");
+
+        var messages = send(post("/admin/roster-requests/approve-selected").param("generation", page.select("#approve-selected input[name=generation]").val())
+                .param("selected", page.select("#request-" + known + " input[name=selected]").val(), page.select("#request-" + created + " input[name=selected]").val()));
+
+        assertThat(messages.get("successMessage")).isEqualTo("Approved 2 requests. " + driver.getPsnId() + " has the Discord role of " + main.getShortName()
+                + ". " + fresh + " has no Discord account here. No role was changed");
+        assertThat(drivers.findByPsnId(fresh).orElseThrow().getDiscordUserId()).as("a suggestion is never stored unseen").isNull();
+    }
+
+    @Test
+    void givenRejection_whenSent_thenNoRoleChanges() throws Exception {
+        accounts.change(driver.getId(), account, null);
+        var request = request(RosterRequestKind.ADD, driver, null);
+
+        send(decision(request, "reject", requestForm(request)).param("reason", "Not yet"));
+
+        verify(discord, never()).addMemberRole(any(), any(), any());
+        verify(discord, never()).removeMemberRole(any(), any(), any());
+    }
+
+    @Test
+    void givenLinkedDriverInALineup_whenApplied_thenHeJoinsTheRosterAndGetsTheRole() throws Exception {
+        accounts.change(driver.getId(), account, null);
+        var race = tx.execute(status -> {
+            var matchday = helper.createMatchdayInRegularPhase(season, "Test_Accounts MD " + id, 1);
+            return helper.createRace(matchday, helper.createMatch(matchday, main, rival));
+        });
+        lineups.correct(race.getId(), main.getId(), 0, UUID.randomUUID(), new ManagementPickActor("test-manager"),
+                new LineupPayload(6, List.of(new LineupPayload.Entry(driver.getId(), driver.getPsnId(), null))), "Team e-mail");
+
+        var messages = send(post("/admin/matchday-lineups/{race}/{team}/apply", race.getId(), main.getId()).param("expectedVersion", "1")
+                .param("revisionNumber", "1").param("expectedGeneration", epoch.managementGeneration()));
+
+        assertThat(messages.get("successMessage")).isEqualTo("Lineup applied to the race lineup. Publication remains separate. "
+                + driver.getPsnId() + " has the Discord role of " + main.getShortName());
+        verify(discord).addMemberRole(GUILD, account, ROLE);
+    }
+
+    private UUID request(RosterRequestKind kind, Driver who, String psnId) {
+        var request = new RosterRequest();
+        request.setSeason(season);
+        request.setTeam(main);
+        request.setKind(kind);
+        request.setDriver(who);
+        request.setPsnId(psnId);
+        request.setBatchId(UUID.randomUUID());
+        request.setChannelId("200000000000000061");
+        request.setSubmittedBy("300000000000000061");
+        request.setSubmittedAt(Instant.parse("2027-02-01T18:00:00Z"));
+        return requests.saveAndFlush(request).getId();
+    }
+
+    private Element requestItem(UUID request) throws Exception {
+        return page("/admin/roster-requests").selectFirst("#request-" + request);
+    }
+
+    private Element requestForm(UUID request) throws Exception {
+        return requestItem(request).selectFirst("form");
+    }
+
+    private static MockHttpServletRequestBuilder decision(UUID request, String decision, Element form) {
+        return post("/admin/roster-requests/{id}/{decision}", request, decision)
+                .param("generation", form.select("input[name=generation]").val()).param("token", form.select("input[name=token]").val());
     }
 
     private void assign() {

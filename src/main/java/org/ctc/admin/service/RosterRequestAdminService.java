@@ -17,7 +17,12 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RosterDecisionForm;
 import org.ctc.admin.dto.RosterRequestFilter;
+import org.ctc.dataimport.DriverMatchingService;
+import org.ctc.discord.service.AccountSuggestions;
+import org.ctc.discord.service.AccountSuggestions.Wanted;
+import org.ctc.discord.service.GuildMemberDirectory;
 import org.ctc.discord.service.GuildMemberNames;
+import org.ctc.discord.service.TeamRoleService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Driver;
 import org.ctc.domain.model.RosterRequest;
@@ -54,6 +59,9 @@ public class RosterRequestAdminService {
 
 	private static final Set<RosterRequestStatus> DONE = EnumSet.of(RosterRequestStatus.APPROVED, RosterRequestStatus.CLOSED);
 
+	private static final Set<State> JOINING = EnumSet.of(State.FREE, State.NEW, State.NEW_SIMILAR, State.MOVE, State.BRING_BACK);
+	private static final Set<State> LEAVING = EnumSet.of(State.DEREGISTER, State.DEACTIVATE);
+
 	private final RosterRequestRepository requests;
 	private final DriverRepository drivers;
 	private final RosterAssessor assessor;
@@ -61,6 +69,9 @@ public class RosterRequestAdminService {
 	private final PickSessionEpoch epoch;
 	private final ManagerIdentity managers;
 	private final GuildMemberNames memberNames;
+	private final GuildMemberDirectory directory;
+	private final AccountSuggestions suggestions;
+	private final DriverMatchingService matching;
 
 	/**
 	 * What the page shows.
@@ -108,9 +119,13 @@ public class RosterRequestAdminService {
 	 * @param others  all other drivers, empty unless the request asks for a new one
 	 * @param form    the values of the fields
 	 * @param refusal why the submitted form was refused, or null
+	 * @param account the linked Discord account of the driver, or null
+	 * @param wanted  for a driver who joins without an account, the names to look for on Discord, otherwise null
+	 * @param loses   the main team whose Discord role a removal takes now, or null
 	 */
 	public record Item(UUID id, String title, String displayName, Instant sentAt, String sentBy, Assessment now, List<DriverChoice> similar,
-	                   List<DriverChoice> others, RosterDecisionForm form, String refusal) {
+	                   List<DriverChoice> others, RosterDecisionForm form, String refusal,
+	                   String account, Wanted wanted, String loses) {
 		public boolean collective() { return now.collective(); }
 
 		/** The value of the checkbox, one field for each request. */
@@ -119,6 +134,8 @@ public class RosterRequestAdminService {
 		public boolean newDriver() { return now.state() == State.NEW || choiceRequired(); }
 
 		public boolean choiceRequired() { return now.state() == State.NEW_SIMILAR; }
+
+		public boolean accountField() { return wanted != null; }
 
 		public boolean move() { return now.state() == State.MOVE; }
 
@@ -130,16 +147,35 @@ public class RosterRequestAdminService {
 	/** {@code withdrawnBy} is the Discord ID of the team manager, then {@code decidedBy} is null. */
 	public record Decided(String title, String team, String season, String status, String decidedBy, String withdrawnBy, Instant decidedAt, String reason) {}
 
-	/** The names of team managers on Discord. */
+	/** What the field for the Discord account of one request holds and the hint below it, null for the usual one. */
+	public record AccountField(String value, String hint) {}
+
+	/** The names of team managers and linked drivers on Discord. */
 	public record Managers(Map<String, String> names) {
 		public Managers { names = Map.copyOf(names); }
 
 		public String name(String discordId) { return names.getOrDefault(discordId, "team member " + discordId); }
+
+		public String account(String discordId) { return names.getOrDefault(discordId, discordId); }
 	}
 
-	/** The team managers of the page. Outside the transaction of the page, because it may ask Discord. */
+	/** The fields for the Discord accounts by request. Outside the transaction of the page, because it may ask Discord. */
+	public Map<UUID, AccountField> accountFields(Overview page) {
+		var items = page.groups().stream().flatMap(group -> group.items().stream()).filter(Item::accountField).toList();
+		if (items.isEmpty()) return Map.of();
+		var listing = directory.load();
+		var suggested = suggestions.suggest(items.stream().collect(Collectors.toMap(Item::id, Item::wanted)), listing.members(), drivers.findLinkedDiscordUserIds());
+		return items.stream().collect(Collectors.toMap(Item::id, item -> {
+			if (item.refusal() != null) return new AccountField(item.form().getDiscordUserId(), null);
+			var member = suggested.get(item.id());
+			return member == null ? new AccountField("", listing.problem()) : new AccountField(member.userId(), "Suggested by name: " + member.label() + ". Check it");
+		}));
+	}
+
+	/** The team managers and linked drivers of the page. Outside the transaction of the page, because it may ask Discord. */
 	public Managers managers(Overview page) {
-		return new Managers(memberNames.of(Stream.concat(page.groups().stream().flatMap(group -> group.items().stream()).map(Item::sentBy),
+		return new Managers(memberNames.of(Stream.concat(page.groups().stream().flatMap(group -> group.items().stream())
+						.flatMap(item -> Stream.of(item.sentBy(), item.account())).filter(Objects::nonNull),
 				page.decided().stream().map(Decided::withdrawnBy).filter(Objects::nonNull)).toList()));
 	}
 
@@ -197,7 +233,7 @@ public class RosterRequestAdminService {
 	public Approval approve(UUID requestId, RosterDecisionForm form, Principal principal) {
 		boolean create = RosterDecisionForm.CREATE.equals(form.getChoice());
 		return decisions.approve(new Shown(requestId, form.getToken()), create ? null : link(form.getChoice()), create, form.getMovedFrom(),
-				actor(principal, form.getGeneration()));
+				form.getDiscordUserId(), actor(principal, form.getGeneration()));
 	}
 
 	public String reject(UUID requestId, RosterDecisionForm form, Principal principal) {
@@ -232,13 +268,23 @@ public class RosterRequestAdminService {
 		}
 	}
 
-	private static Item item(RosterRequest request, Assessment now, List<DriverChoice> known, RosterDecisionForm form, String refusal) {
+	private Item item(RosterRequest request, Assessment now, List<DriverChoice> known, RosterDecisionForm form, String refusal) {
 		if (!now.token().equals(form.getToken())) form.setChoice("");
 		var similar = now.similar().stream().map(hit -> new DriverChoice(hit.driverId().toString(), hit.label())).toList();
+		var driver = request.getDriver() != null || request.getPsnId() == null ? request.getDriver() : matching.findExactDriver(request.getPsnId()).orElse(null);
+		String account = driver == null ? null : driver.getDiscordUserId();
+		boolean joins = JOINING.contains(now.state());
+		var roleIds = joins ? TeamRoleService.roleIds(request.getSeason(), request.getTeam()) : Set.<String>of();
+		var wanted = !joins || account != null ? null : driver != null ? Wanted.of(driver, roleIds) : new Wanted(names(request), roleIds);
+		boolean loses = LEAVING.contains(now.state()) && request.getSeason().isActive();
 		var listed = similar.stream().map(DriverChoice::value).collect(Collectors.toSet());
 		return new Item(request.getId(), title(request), request.getDisplayName(), request.getSubmittedAt(), request.getSubmittedBy(), now, similar,
-				now.state() == State.NEW || now.state() == State.NEW_SIMILAR ? known.stream().filter(driver -> !listed.contains(driver.value())).toList() : List.of(),
-				form, refusal);
+				now.state() == State.NEW || now.state() == State.NEW_SIMILAR ? known.stream().filter(choice -> !listed.contains(choice.value())).toList() : List.of(),
+				form, refusal, joins || loses ? account : null, wanted, loses ? request.getTeam().getShortName() : null);
+	}
+
+	private static Set<String> names(RosterRequest request) {
+		return Stream.of(request.getPsnId(), request.getDisplayName()).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
 	}
 
 	private static Decided decided(RosterRequest request) {

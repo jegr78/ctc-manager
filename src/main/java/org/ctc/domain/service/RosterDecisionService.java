@@ -40,6 +40,7 @@ public class RosterDecisionService {
 	private final DriverTransferService transfers;
 	private final RosterAssessor assessor;
 	private final RosterService rosters;
+	private final DriverAccountService accounts;
 	private final DriverService driverService;
 	private final DriverMatchingService matching;
 	private final RosterRequestRepository requests;
@@ -70,7 +71,7 @@ public class RosterDecisionService {
 						if (now.state() == State.MOVE || now.state() == State.NEW_SIMILAR) {
 							throw new BusinessRuleException(name(request) + ": decide this request on its own");
 						}
-						return approve(request, now, false, null, actor);
+						return approve(request, now, false, null, null, actor);
 					});
 					approved.add(each.requestId());
 				} catch (BusinessRuleException refused) {
@@ -90,11 +91,13 @@ public class RosterDecisionService {
 	 * @param link      an existing driver to use for a new one, or null
 	 * @param create    whether to create a new driver although similar names exist
 	 * @param movedFrom the team the confirmed move named, or null
+	 * @param account   the Discord account to link with a driver who joins, blank or null for none
 	 */
-	public Approval approve(Shown shown, UUID link, boolean create, UUID movedFrom, ManagementPickActor actor) {
+	public Approval approve(Shown shown, UUID link, boolean create, UUID movedFrom, String account, ManagementPickActor actor) {
+		String chosen = account == null || account.isBlank() ? null : account;
 		var approval = decide(shown.requestId(), actor, request -> {
 			var now = assessAsShown(request, shown.token());
-			return link == null ? new Approval(true, approve(request, now, create, movedFrom, actor)) : link(request, now, link, actor);
+			return link == null ? new Approval(true, approve(request, now, create, movedFrom, chosen, actor)) : link(request, now, link, chosen, actor);
 		});
 		if (approval.decided()) announce(List.of(shown.requestId()));
 		return approval;
@@ -152,28 +155,29 @@ public class RosterDecisionService {
 		return assessor.assess(request.getSeason(), request.getTeam(), RosterChange.of(request));
 	}
 
-	private Approval link(RosterRequest request, Assessment now, UUID link, ManagementPickActor actor) {
+	private Approval link(RosterRequest request, Assessment now, UUID link, String account, ManagementPickActor actor) {
 		if (now.state() != State.NEW && now.state() != State.NEW_SIMILAR) {
 			throw new BusinessRuleException(name(request) + ": only a new driver can be linked to an existing one");
 		}
 		request.setDriver(drivers.findById(link).orElseThrow(() ->
 				new BusinessRuleException("The linked driver for " + request.getPsnId() + " no longer exists")));
 		var linked = assess(request);
-		if (linked.state() != State.MOVE) return new Approval(true, approve(request, linked, false, null, actor));
+		if (linked.state() != State.MOVE) return new Approval(true, approve(request, linked, false, null, account, actor));
 		log.info("Linked roster request {} to driver {}", request.getId(), link);
-		return new Approval(false, "The request now names the linked driver and stays open. Confirm the move first: " + linked.text());
+		return new Approval(false, "The request now names the linked driver and stays open. Confirm the move first: " + linked.text()
+				+ (account == null ? "" : ". Choose the Discord account again"));
 	}
 
-	private String approve(RosterRequest request, Assessment now, boolean create, UUID movedFrom, ManagementPickActor actor) {
+	private String approve(RosterRequest request, Assessment now, boolean create, UUID movedFrom, String account, ManagementPickActor actor) {
 		String name = name(request);
 		String message = switch (now.state()) {
 			case NEW, NEW_SIMILAR -> {
 				if (now.state() == State.NEW_SIMILAR && !create) {
 					throw new BusinessRuleException(name + ": choose an existing driver or create a new one");
 				}
-				yield register(request, rosters.createDriver(request.getPsnId(), request.getDisplayName()), null);
+				yield register(request, rosters.createDriver(request.getPsnId(), request.getDisplayName()), null, account);
 			}
-			case FREE, MOVE, BRING_BACK -> register(request, driver(request), movedFrom);
+			case FREE, MOVE, BRING_BACK -> register(request, driver(request), movedFrom, account);
 			case DEREGISTER -> {
 				remove(request, Removal.DEREGISTER);
 				yield name + " left the roster of " + mainTeam(request).getShortName();
@@ -192,7 +196,8 @@ public class RosterDecisionService {
 		return message;
 	}
 
-	private String register(RosterRequest request, Driver driver, UUID movedFrom) {
+	private String register(RosterRequest request, Driver driver, UUID movedFrom, String account) {
+		if (account != null) accounts.link(driver, account);
 		request.setDriver(driver);
 		var team = mainTeam(request);
 		return rosters.register(request.getSeason(), driver, team, movedFrom)
