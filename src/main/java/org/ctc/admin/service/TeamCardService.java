@@ -61,6 +61,8 @@ public class TeamCardService implements TemplateManageable {
 	private static final java.util.regex.Pattern HEX_COLOR = java.util.regex.Pattern.compile("(?i)#[0-9a-f]{6}");
 	private static final double ACCENT_VISIBILITY_FLOOR = 28;
 	private static final double DARK_TEXT_THRESHOLD = 140;
+	private static final double READABLE_ON_BLACK = 60;
+	private static final String DEFAULT_PRIMARY = "#333333";
 
 	private final TemplateEngine templateEngine;
 	private final StandingsService standingsService;
@@ -262,8 +264,7 @@ public class TeamCardService implements TemplateManageable {
 	/** Stores the card and, for {@code /stats team}, its design without name and figures; both are rendered before a file changes. */
 	public String generateWithStatsBackground(SeasonTeam seasonTeam) throws IOException {
 		byte[] card = rendered(currentCardHtml(seasonTeam));
-		// A replaced team can share its file name with the successor.
-		byte[] background = seasonTeam.isReplaced() ? null : rendered(statsBackgroundHtml(seasonTeam));
+		byte[] background = hasStatsBackground(seasonTeam) ? rendered(statsBackgroundHtml(seasonTeam)) : null;
 		store(cardFile(seasonTeam), card);
 		if (background != null) store(statsBackgroundFile(seasonTeam), background);
 		log.info("Generated team card of season team {}", seasonTeam.getId());
@@ -278,6 +279,10 @@ public class TeamCardService implements TemplateManageable {
 	private String statsBackgroundHtml(SeasonTeam seasonTeam) {
 		var ctx = new Context();
 		addDesign(ctx, seasonTeam);
+		String primary = Objects.requireNonNullElse(seasonTeam.getEffectivePrimaryColor(), DEFAULT_PRIMARY);
+		String accent = computeAccentVisColor(seasonTeam.getEffectiveAccentColor(), primary);
+		ctx.setVariable("primaryColor", primary);
+		ctx.setVariable("accentVisColor", perceivedBrightness255(accent) < READABLE_ON_BLACK ? "#ffffff" : accent);
 		ctx.setVariable("ctcLogoBase64", encodeResource(CTC_LOGO_CLASSPATH, "image/png"));
 		return templateEngine.process("admin/team-stats-card-render", ctx);
 	}
@@ -348,8 +353,12 @@ public class TeamCardService implements TemplateManageable {
 
 	/** Whether {@code /stats team} has to answer without a card until the team's card is generated again. */
 	public boolean lacksStatsBackground(SeasonTeam seasonTeam) {
-		return !seasonTeam.isReplaced() && teamsWithCard(seasonTeam.getSeason()).contains(seasonTeam)
-				&& !Files.exists(statsBackgroundFile(seasonTeam));
+		return hasStatsBackground(seasonTeam) && !Files.exists(statsBackgroundFile(seasonTeam));
+	}
+
+	/** Not a replaced team or the parent of a sub-team that takes part, because its file name can be that of the other one. */
+	private static boolean hasStatsBackground(SeasonTeam seasonTeam) {
+		return !seasonTeam.isReplaced() && teamsWithCard(seasonTeam.getSeason()).contains(seasonTeam);
 	}
 
 	private String getCardStoragePath(SeasonTeam seasonTeam) {
@@ -503,7 +512,7 @@ public class TeamCardService implements TemplateManageable {
 
 	/** The last rendered cards by the hash of their complete HTML, because every graphic of a matchday shows the same ones. */
 	private static final class RenderedCards {
-		private static final int LIMIT = 24;
+		private static final int LIMIT = 48;
 		private final Map<String, byte[]> images = new LinkedHashMap<>(LIMIT, 0.75f, true) {
 			@Override
 			protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {

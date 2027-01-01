@@ -249,6 +249,54 @@ class TeamCardServiceTest {
 		assertThat(background.backgrounds()).singleElement().asString().contains("#ff8000").doesNotContain("#123456");
 	}
 
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = {"-, -, #333333", "#000000, #050505, #000000", "#000088, -, #000088"})
+	void givenTeamWithoutReadableColours_whenGeneratingTheBackground_thenTheShortNameIsWhite(
+			String primary, String accent, String expectedPrimary) throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var seasonTeam = background.enter("Test Racing Alpha", "T-ALF", primary);
+		seasonTeam.getTeam().setAccentColor(accent);
+
+		// when
+		background.cards.generateWithStatsBackground(seasonTeam);
+
+		// then
+		assertThat(background.backgrounds()).singleElement().asString()
+				.contains("--primary: " + expectedPrimary + ";", "--accent-vis: #ffffff;");
+	}
+
+	@Test
+	void givenParentWithTheShortNameOfItsSubTeam_whenGeneratingTheParent_thenTheBackgroundOfTheSubTeamStays() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var parent = background.enter("Test Racing Alpha", "T-ALF", "#123456");
+		var sub = background.enter("Test Racing Alpha One", "T-ALF", "#ff8000");
+		sub.getTeam().setParentTeam(parent.getTeam());
+		parent.getTeam().getSubTeams().add(sub.getTeam());
+
+		// when
+		background.cards.generateWithStatsBackground(sub);
+		background.cards.generateWithStatsBackground(parent);
+
+		// then
+		assertThat(background.backgrounds()).singleElement().asString().contains("#ff8000");
+	}
+
+	@Test
+	void givenSeasonOfFifteenTeams_whenGeneratingAllAgainUnchanged_thenNothingIsRenderedTwice() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		for (int team = 10; team < 25; team++) background.enter("Test Racing " + team, "T-" + team, "#ff80" + team);
+
+		// when
+		background.cards.generateAllCards(background.season);
+		background.cards.generateAllCards(background.season);
+
+		// then
+		verify(background.renderer, times(30)).render(anyString());
+	}
+
 	@Test
 	void givenCardForAPost_whenGenerating_thenNoBackgroundIsStored() throws Exception {
 		// given
