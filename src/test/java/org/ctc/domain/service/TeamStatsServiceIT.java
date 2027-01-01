@@ -274,6 +274,31 @@ class TeamStatsServiceIT {
     }
 
     @Test
+    void givenGroupsAndOnlyAFinal_whenReadingFinalPlaces_thenTeamsWithTheSameGroupRankShareAPlace() {
+        // given
+        tx.executeWithoutResult(status -> {
+            var regular = phases.findRegularPhase(fixture.season().getId());
+            regular.setLayout(org.ctc.domain.model.PhaseLayout.GROUPS);
+            int index = 0;
+            for (var row : phaseTeams.findByPhaseId(regular.getId())) {
+                var group = new org.ctc.domain.model.SeasonPhaseGroup(regular, "Test group " + index, index++);
+                regular.getGroups().add(group);
+                row.setGroup(group);
+            }
+            // A match counts in the group of its home team, so each team outside the final needs a home match.
+            var match = matches.findById(fixture.match().getId()).orElseThrow();
+            match.setHomeTeam(fixture.awayTeam());
+            match.setAwayTeam(fixture.homeTeam());
+        });
+        // when
+        var places = service.finalPlaces(StatsPeriod.of(null, List.of(season()), false)).get(fixture.season().getId());
+        // then
+        assertThat(places).as("every team leads its own group, two of them play the final").containsOnly(
+                java.util.Map.entry(fixture.homeTeam().getId(), 1), java.util.Map.entry(subTeam.getId(), 2),
+                java.util.Map.entry(fixture.awayTeam().getId(), 3), java.util.Map.entry(parentSub.getId(), 3));
+    }
+
+    @Test
     void givenParentPlayingOnlyThroughSubteams_whenReadingStats_thenFindItAlltimeWithoutAProfileSeason() {
         // when
         var stats = service.stats(parentOnly.getName(), StatsPeriod.of(null, List.of(season()), false));
@@ -281,6 +306,7 @@ class TeamStatsServiceIT {
         assertThat(stats.teamId()).isEqualTo(parentOnly.getId());
         assertThat(stats.wins()).isEqualTo(1);
         assertThat(stats.seasons()).isEqualTo(1);
+        assertThat(stats.bestResult()).as("second in the table, behind both finalists").isEqualTo("3rd in " + StatsPeriod.StatsSeason.title(season()));
         assertThat(stats.profileSeasonId()).as("the website writes no profile page for a parent without its own standings row").isNull();
         assertThatThrownBy(() -> service.stats(parentOnly.getName(), period())).as("a season answer names the parent without its own row")
                 .isInstanceOf(StatsLookupException.class).hasMessage("No results for " + parentOnly.getName() + " in " + org.ctc.domain.stats.StatsPeriod.StatsSeason.title(season()));

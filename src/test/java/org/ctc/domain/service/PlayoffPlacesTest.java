@@ -12,6 +12,7 @@ import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Race;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.model.SeasonPhase;
+import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.model.Team;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +38,7 @@ class PlayoffPlacesTest {
 
 		// when / then
 		assertThat(PlayoffPlaces.decided(playoff)).containsExactly(new PlayoffPlaces.Place(2, teams[0]));
-		assertThat(PlayoffPlaces.counted(season, List.of(playoff))).containsEntry(teams[0].getId(), 2).hasSize(1);
+		assertThat(PlayoffPlaces.counted(season, List.of(playoff), List.of())).containsEntry(teams[0].getId(), 2).hasSize(1);
 	}
 
 	@Test
@@ -47,7 +48,7 @@ class PlayoffPlacesTest {
 		match(round(2, 1), teams[0], teams[2], teams[0]);
 
 		// when
-		var counted = PlayoffPlaces.counted(season, List.of(playoff));
+		var counted = PlayoffPlaces.counted(season, List.of(playoff), List.of());
 
 		// then
 		assertThat(java.util.Arrays.stream(teams).map(team -> counted.get(team.getId())).toList())
@@ -63,7 +64,7 @@ class PlayoffPlacesTest {
 		match(round(3, 3), teams[4], teams[6], teams[6]);
 
 		// when / then
-		assertThat(PlayoffPlaces.counted(season, List.of(playoff)))
+		assertThat(PlayoffPlaces.counted(season, List.of(playoff), List.of()))
 				.containsOnly(java.util.Map.entry(teams[6].getId(), 3), java.util.Map.entry(teams[4].getId(), 4));
 	}
 
@@ -79,7 +80,7 @@ class PlayoffPlacesTest {
 		match(round(5, 5), teams[1], teams[5], null).setNotPlayed(true);
 
 		// when
-		var counted = PlayoffPlaces.counted(season, List.of(playoff));
+		var counted = PlayoffPlaces.counted(season, List.of(playoff), List.of());
 
 		// then
 		assertThat(counted).as("decided by the third place match").containsEntry(teams[6].getId(), 3).containsEntry(teams[4].getId(), 4);
@@ -97,7 +98,7 @@ class PlayoffPlacesTest {
 		match(semifinals, teams[4], teams[5], teams[4]);
 
 		// when / then
-		assertThat(PlayoffPlaces.counted(season, List.of(playoff, placement))).containsOnlyKeys(teams[0].getId(), teams[1].getId());
+		assertThat(PlayoffPlaces.counted(season, List.of(playoff, placement), List.of())).containsOnlyKeys(teams[0].getId(), teams[1].getId());
 	}
 
 	@Test
@@ -111,6 +112,79 @@ class PlayoffPlacesTest {
 		// when / then
 		assertThat(TeamStatsService.playoffResult(playoff.getRounds(), organisation)).isEqualTo("Champion");
 		assertThat(TeamStatsService.playoffResult(playoff.getRounds(), teams[4]::equals)).as("its other team alone").isEqualTo("3rd place");
+	}
+
+	@Test
+	void givenOnlyAFinalOfTwoGroups_whenCounting_thenTheOtherTeamsFollowAndShareThePlaceOfTheirGroupRank() {
+		// given
+		match(round(0, 1), teams[0], teams[4], teams[0]);
+		var groups = List.of(List.of(teams[0], teams[1], teams[2], teams[3]), List.of(teams[4], teams[5], teams[6], teams[7]));
+
+		// when
+		var counted = PlayoffPlaces.counted(season, List.of(playoff), groups);
+
+		// then
+		assertThat(places(counted)).as("two groups of four behind the finalists").containsExactly(1, 3, 5, 7, 2, 3, 5, 7);
+	}
+
+	@Test
+	void givenGroupsOfDifferentSize_whenCounting_thenABetterGroupRankStandsAbove() {
+		// given
+		match(round(0, 1), teams[0], teams[1], teams[0]);
+		var groups = List.of(List.of(teams[0], teams[1], teams[2], teams[3]), List.of(teams[4], teams[5], teams[6]));
+
+		// when
+		var counted = PlayoffPlaces.counted(season, List.of(playoff), groups);
+
+		// then
+		assertThat(places(counted)).as("first and second of the small group, both thirds, then the fourth").containsExactly(1, 2, 5, 7, 3, 4, 5, null);
+	}
+
+	@Test
+	void givenOneTable_whenCounting_thenTheOtherTeamsFollowInItsOrder() {
+		// given
+		match(round(0, 1), teams[3], teams[1], teams[3]);
+
+		// when
+		var counted = PlayoffPlaces.counted(season, List.of(playoff), List.of(List.of(teams[0], teams[1], teams[2], teams[3])));
+
+		// then
+		assertThat(places(counted)).as("the leader of the table did not play the final").startsWith(3, 2, 4, 1);
+	}
+
+	@Test
+	void givenOpenTitleOrUndecidedPlacementBracket_whenCounting_thenTheseTeamsGetNoPlace() {
+		// given
+		var title = match(round(0, 1), teams[0], teams[1], null);
+		var placement = new Playoff(new SeasonPhase(season, PhaseType.PLACEMENT, PhaseLayout.BRACKET, 2), "Test placement");
+		match(round(placement, 0, 3), teams[2], teams[3], null);
+		var table = List.of(List.of(teams[0], teams[1], teams[2], teams[3], teams[4]));
+
+		// when / then
+		assertThat(PlayoffPlaces.counted(season, List.of(playoff, placement), table)).as("open title").isEmpty();
+		title.setWinner(teams[0]);
+		assertThat(places(PlayoffPlaces.counted(season, List.of(playoff, placement), table)))
+				.as("the placement match is open, the last team stands behind both brackets").startsWith(1, 2, null, null, 5);
+	}
+
+	@Test
+	void givenFinalistReplacedLater_whenCounting_thenItsSuccessorIsNoTeamOutsideTheBracket() {
+		// given
+		match(round(0, 1), teams[0], teams[1], teams[0]);
+		var replaced = new SeasonTeam(season, teams[1]);
+		var successor = new SeasonTeam(season, teams[2]);
+		replaced.setSuccessor(successor);
+		season.getSeasonTeams().addAll(List.of(replaced, successor));
+
+		// when
+		var counted = PlayoffPlaces.counted(season, List.of(playoff), List.of(List.of(teams[2], teams[3], teams[0])));
+
+		// then
+		assertThat(places(counted)).startsWith(1, null, 2, 3);
+	}
+
+	private List<Integer> places(java.util.Map<UUID, Integer> counted) {
+		return java.util.Arrays.stream(teams).map(team -> counted.get(team.getId())).toList();
 	}
 
 	private void quarterAndSemifinals() {

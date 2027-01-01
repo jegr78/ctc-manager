@@ -1,5 +1,6 @@
 package org.ctc.domain.service;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.ctc.domain.model.PhaseLayout;
 import org.ctc.domain.model.PhaseType;
 import org.ctc.domain.model.PlayoffMatchup;
 import org.ctc.domain.model.PlayoffRound;
@@ -206,9 +208,22 @@ public class TeamStatsService {
     public Map<UUID, Map<UUID, Integer>> finalPlaces(StatsPeriod period) {
         var bySeason = new HashMap<UUID, Map<UUID, Integer>>();
         for (var season : seasonRows.findAllById(period.seasonIds())) {
-            bySeason.put(season.getId(), PlayoffPlaces.counted(season, playoffs.findAllBySeasonId(season.getId())));
+            var brackets = playoffs.findAllBySeasonId(season.getId());
+            var tables = PlayoffPlaces.titleDecided(brackets) ? regularTables(season.getId()) : List.<List<Team>>of();
+            bySeason.put(season.getId(), PlayoffPlaces.counted(season, brackets, tables));
         }
         return bySeason;
+    }
+
+    /** The official order of each group, or of the only table. */
+    private List<List<Team>> regularTables(UUID seasonId) {
+        var regular = phases.findByType(seasonId, PhaseType.REGULAR).orElse(null);
+        if (regular == null) return List.of();
+        var groups = new ArrayList<UUID>();
+        if (regular.getLayout() == PhaseLayout.GROUPS) regular.getGroups().forEach(group -> groups.add(group.getId()));
+        if (groups.isEmpty()) groups.add(null);
+        return groups.stream().map(group -> standings.officialStandings(regular.getId(), group).stream()
+                .map(StandingsService.TeamStanding::getTeam).toList()).toList();
     }
 
     /** The best of the team and its sub-teams in a season: each one's place in {@code places}, else its regular rank. */

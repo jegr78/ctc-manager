@@ -7,8 +7,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.ctc.domain.model.Playoff;
 import org.ctc.domain.model.PlayoffRound;
 import org.ctc.domain.model.Season;
@@ -53,13 +55,15 @@ public final class PlayoffPlaces {
 
 	/**
 	 * The place that counts for each team in its season, by the ID of the active team. Once the title is decided, a
-	 * team of the title bracket without a decided place gets the best one left after the last round it lost.
+	 * team of the title bracket without a decided place gets the best one left after the last round it lost, and the teams
+	 * outside every bracket follow behind it by their rank in {@code tables}, the official order of each group or of the
+	 * only table. Teams with the same rank in their groups share a place.
 	 */
-	public static Map<UUID, Integer> counted(Season season, Collection<Playoff> playoffs) {
+	public static Map<UUID, Integer> counted(Season season, Collection<Playoff> playoffs, List<List<Team>> tables) {
 		var counted = new HashMap<UUID, Integer>();
 		playoffs.forEach(playoff -> decided(playoff)
 				.forEach(place -> counted.merge(season.activeTeam(place.team()).getId(), place.place(), Math::min)));
-		if (playoffs.stream().allMatch(playoff -> champion(playoff.getRounds()).isEmpty())) return counted;
+		if (!titleDecided(playoffs)) return counted;
 		var contenders = new HashSet<UUID>();
 		var beaten = new HashMap<UUID, Integer>();
 		for (var playoff : playoffs) {
@@ -76,7 +80,29 @@ public final class PlayoffPlaces {
 		}
 		beaten.keySet().retainAll(contenders);
 		beaten.forEach(counted::putIfAbsent);
+		counted.putAll(outsideBrackets(season, playoffs, tables));
 		return counted;
+	}
+
+	static boolean titleDecided(Collection<Playoff> playoffs) {
+		return playoffs.stream().anyMatch(playoff -> champion(playoff.getRounds()).isPresent());
+	}
+
+	private static Map<UUID, Integer> outsideBrackets(Season season, Collection<Playoff> playoffs, List<List<Team>> tables) {
+		var inBracket = new HashSet<UUID>();
+		playoffs.stream().flatMap(playoff -> playoff.getRounds().stream()).flatMap(round -> round.getMatchups().stream())
+				.flatMap(match -> Stream.of(match.getTeam1(), match.getTeam2()).filter(Objects::nonNull))
+				.forEach(team -> inBracket.add(season.activeTeam(team).getId()));
+		var ranks = new HashMap<UUID, Integer>();
+		for (var table : tables) {
+			for (int index = 0; index < table.size(); index++) {
+				if (!inBracket.contains(table.get(index).getId())) ranks.put(table.get(index).getId(), index);
+			}
+		}
+		var places = new HashMap<UUID, Integer>();
+		ranks.forEach((team, rank) -> places.put(team,
+				1 + inBracket.size() + (int) ranks.values().stream().filter(other -> other < rank).count()));
+		return places;
 	}
 
 	/** The winner of the final; empty while it is open and in a bracket that does not play for the title. */
