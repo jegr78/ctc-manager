@@ -273,7 +273,9 @@ public class RosterRequestAdminService {
 	private Item item(RosterRequest request, Assessment now, List<DriverChoice> known, RosterDecisionForm form, String refusal) {
 		if (!now.token().equals(form.getToken())) form.setChoice("");
 		var similar = now.similar().stream().map(hit -> new DriverChoice(hit.driverId().toString(), hit.label())).toList();
-		var driver = request.getDriver() != null || request.getPsnId() == null ? request.getDriver() : matching.findExactDriver(request.getPsnId()).orElse(null);
+		boolean unknown = now.state() == State.NEW || now.state() == State.NEW_SIMILAR;
+		var driver = unknown || request.getDriver() != null || request.getPsnId() == null ? request.getDriver()
+				: matching.findExactDriver(request.getPsnId()).orElse(null);
 		String account = driver == null ? null : driver.getDiscordUserId();
 		boolean joins = JOINING.contains(now.state());
 		var roleIds = joins ? TeamRoleService.roleIds(request.getSeason(), request.getTeam()) : Set.<String>of();
@@ -282,7 +284,7 @@ public class RosterRequestAdminService {
 		boolean loses = LEAVING.contains(now.state()) && request.getSeason().isActive();
 		var listed = similar.stream().map(DriverChoice::value).collect(Collectors.toSet());
 		return new Item(request.getId(), title(request), request.getDisplayName(), request.getSubmittedAt(), request.getSubmittedBy(), now, similar,
-				now.state() == State.NEW || now.state() == State.NEW_SIMILAR ? known.stream().filter(choice -> !listed.contains(choice.value())).toList() : List.of(),
+				unknown ? known.stream().filter(choice -> !listed.contains(choice.value())).toList() : List.of(),
 				form, refusal, joins || loses ? account : null, wanted, loses ? request.getTeam().getShortName() : null);
 	}
 
