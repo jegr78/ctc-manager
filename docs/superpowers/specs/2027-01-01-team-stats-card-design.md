@@ -1,7 +1,6 @@
 # Team stats card for /stats team
 
-Status: design of the card and the stored background approved by the owner on 2027-01-01. This text waits for approval.
-Points marked "call" are mine.
+Status: approved by the owner on 2027-01-01, including the points marked "call".
 
 ## Intent
 
