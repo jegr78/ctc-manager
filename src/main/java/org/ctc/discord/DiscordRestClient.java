@@ -42,6 +42,9 @@ public class DiscordRestClient {
 	private static final ParameterizedTypeReference<List<Webhook>> WEBHOOK_LIST = new ParameterizedTypeReference<>() {
 	};
 
+	/** Discord's limit for one page of members. */
+	public static final int MEMBER_PAGE = 1000;
+
 	private static final String MEMBER_ROLE = "/guilds/{guildId}/members/{userId}/roles/{roleId}";
 
 	private final RestClient bot;
@@ -150,6 +153,19 @@ public class DiscordRestClient {
     public record GuildMember(String nick, MemberUser user) {
         @Override public String toString() { return "GuildMember[opaque]"; }
     }
+    /** At most {@link #MEMBER_PAGE} members with an ID above {@code after}, by ID. Discord refuses it without the Server Members intent. */
+    public List<ListedMember> listGuildMembers(String guildId, String after) throws DiscordApiException {
+        List<ListedMember> members = execute(() -> accessRead().uri(uri -> uri.path("/guilds/{guildId}/members")
+                .queryParam("limit", MEMBER_PAGE).queryParam("after", "{after}").build(guildId, after))
+                .retrieve().body(new ParameterizedTypeReference<>() { }));
+        return members == null ? List.of() : members;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ListedMember(String nick, MemberUser user, List<String> roles) {
+        @Override public String toString() { return "ListedMember[opaque]"; }
+    }
+
     /** Gives the member a role; he may have it already. */
     public void addMemberRole(String guildId, String userId, String roleId) throws DiscordApiException {
         execute(() -> access.put().uri(MEMBER_ROLE, guildId, userId, roleId).retrieve().toBodilessEntity());

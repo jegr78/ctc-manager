@@ -296,6 +296,19 @@ class StandinTest(unittest.TestCase):
         time.sleep(0.01)
         self.assertEqual(first, self.call("GET", path), "the page of the matchday film redraws on every difference")
 
+    def test_given_member_list_when_paging_then_everybody_comes_once_in_order(self):
+        # when
+        path = "/api/v10/guilds/%s/members?limit=2&after=" % self.guild
+        seen, after = [], "0"
+        while page := self.call("GET", path + after):
+            self.assertLessEqual(len(page), 2)
+            seen += [(m["user"]["id"], m["roles"]) for m in page]
+            after = page[-1]["user"]["id"]
+
+        # then
+        expected = sorted(((m["id"], m["roles"]) for m in server.STATE.guild["members"]), key=lambda m: int(m[0]))
+        self.assertEqual(expected, seen)
+
     def test_given_member_when_changing_a_role_then_it_shows_and_repeats_without_harm(self):
         # given
         member = self.member("alpha-manager")
