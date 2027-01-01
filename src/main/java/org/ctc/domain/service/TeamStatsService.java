@@ -1,6 +1,5 @@
 package org.ctc.domain.service;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -209,21 +208,25 @@ public class TeamStatsService {
         var bySeason = new HashMap<UUID, Map<UUID, Integer>>();
         for (var season : seasonRows.findAllById(period.seasonIds())) {
             var brackets = playoffs.findAllBySeasonId(season.getId());
-            var tables = PlayoffPlaces.titleDecided(brackets) ? regularTables(season.getId()) : List.<List<Team>>of();
-            bySeason.put(season.getId(), PlayoffPlaces.counted(season, brackets, tables));
+            var ranks = PlayoffPlaces.titleDecided(brackets) ? regularRanks(season.getId()) : Map.<UUID, Integer>of();
+            bySeason.put(season.getId(), PlayoffPlaces.counted(season, brackets, ranks));
         }
         return bySeason;
     }
 
-    /** The official order of each group, or of the only table. */
-    private List<List<Team>> regularTables(UUID seasonId) {
-        var regular = phases.findByType(seasonId, PhaseType.REGULAR).orElse(null);
-        if (regular == null) return List.of();
-        var groups = new ArrayList<UUID>();
-        if (regular.getLayout() == PhaseLayout.GROUPS) regular.getGroups().forEach(group -> groups.add(group.getId()));
-        if (groups.isEmpty()) groups.add(null);
-        return groups.stream().map(group -> standings.officialStandings(regular.getId(), group).stream()
-                .map(StandingsService.TeamStanding::getTeam).toList()).toList();
+    /** The rank of each team in its group, without one in the whole table. */
+    private Map<UUID, Integer> regularRanks(UUID seasonId) {
+        var ranks = new HashMap<UUID, Integer>();
+        phases.findByType(seasonId, PhaseType.REGULAR).ifPresent(regular -> {
+            addRanks(ranks, regular.getId(), null);
+            if (regular.getLayout() == PhaseLayout.GROUPS) regular.getGroups().forEach(group -> addRanks(ranks, regular.getId(), group.getId()));
+        });
+        return ranks;
+    }
+
+    private void addRanks(Map<UUID, Integer> ranks, UUID phaseId, UUID groupId) {
+        var table = standings.officialStandings(phaseId, groupId);
+        for (int index = 0; index < table.size(); index++) ranks.put(table.get(index).getTeam().getId(), index + 1);
     }
 
     /** The best of the team and its sub-teams in a season: each one's place in {@code places}, else its regular rank. */

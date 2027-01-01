@@ -92,6 +92,9 @@ New rule, once the title is decided, for a team in no bracket of the season:
 - Every team of a bracket stands above it.
 - With groups, teams with the same rank in their groups share a place. Without groups the order of the table counts.
 - So its place is 1 + the teams in brackets + the teams outside them with a better rank.
+- A team without a group in a season with groups goes by its rank in the whole table.
+- A team whose placement matches are still open takes the free places behind the title bracket in the same way, so that it never
+  shows the place of a finalist.
 
 The owner gave the place of CLR, a shared 3rd. The places below follow from the same rule (call):
 
@@ -106,9 +109,11 @@ The owner gave the place of CLR, a shared 3rd. The places below follow from the 
 
 - Best results that change: CLR from "2nd in Season 3 - 2025" to "3rd (2×, latest Season 4 - 2026)", since CLR 1 also won the
   3rd place match in 2026. MRL from "5th in Season 1 - 2023" to "5th (2×, latest Season 3 - 2025)". GXR from 12th to 11th.
-- Seasons 1, 2 and 4 stay as they are.
+- VEZ was 11th in the table of 2026 but played in no bracket, while the other 13 teams hold a decided place, ART the 11th. VEZ
+  changes from "11th in Season 4 - 2026" to 14th (owner).
+- Seasons 1 and 2 stay as they are.
 - The rank of a season in `/stats` and on the website remains the rank in its regular table.
-- While the title is open, and for a team in an undecided placement bracket, the regular rank counts as before.
+- While the title is open, the regular rank counts as before.
 - This is a fix of its own and lands before the card. The website shows it after the next site publication.
 
 ## Tests

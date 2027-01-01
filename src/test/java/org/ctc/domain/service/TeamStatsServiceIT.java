@@ -276,12 +276,35 @@ class TeamStatsServiceIT {
     @Test
     void givenGroupsAndOnlyAFinal_whenReadingFinalPlaces_thenTeamsWithTheSameGroupRankShareAPlace() {
         // given
+        putIntoGroupsOfTheirOwn(List.of(fixture.homeTeam(), fixture.awayTeam(), subTeam, parentSub));
+        // when / then
+        assertThat(finalPlaces()).as("every team leads its own group, two of them play the final").containsOnly(
+                java.util.Map.entry(fixture.homeTeam().getId(), 1), java.util.Map.entry(subTeam.getId(), 2),
+                java.util.Map.entry(fixture.awayTeam().getId(), 3), java.util.Map.entry(parentSub.getId(), 3));
+    }
+
+    @Test
+    void givenATeamWithoutAGroup_whenReadingFinalPlaces_thenItsRankInTheWholeTableCounts() {
+        // given
+        putIntoGroupsOfTheirOwn(List.of(fixture.homeTeam(), fixture.awayTeam(), subTeam));
+        // when / then
+        assertThat(finalPlaces()).as("second in the whole table, behind the leader of a group").containsOnly(
+                java.util.Map.entry(fixture.homeTeam().getId(), 1), java.util.Map.entry(subTeam.getId(), 2),
+                java.util.Map.entry(fixture.awayTeam().getId(), 3), java.util.Map.entry(parentSub.getId(), 4));
+    }
+
+    private java.util.Map<UUID, Integer> finalPlaces() {
+        return service.finalPlaces(StatsPeriod.of(null, List.of(season()), false)).get(fixture.season().getId());
+    }
+
+    private void putIntoGroupsOfTheirOwn(List<Team> grouped) {
         tx.executeWithoutResult(status -> {
             var regular = phases.findRegularPhase(fixture.season().getId());
             regular.setLayout(org.ctc.domain.model.PhaseLayout.GROUPS);
-            int index = 0;
             for (var row : phaseTeams.findByPhaseId(regular.getId())) {
-                var group = new org.ctc.domain.model.SeasonPhaseGroup(regular, "Test group " + index, index++);
+                if (grouped.stream().noneMatch(team -> team.getId().equals(row.getTeam().getId()))) continue;
+                int index = regular.getGroups().size();
+                var group = new org.ctc.domain.model.SeasonPhaseGroup(regular, "Test group " + index, index);
                 regular.getGroups().add(group);
                 row.setGroup(group);
             }
@@ -290,12 +313,6 @@ class TeamStatsServiceIT {
             match.setHomeTeam(fixture.awayTeam());
             match.setAwayTeam(fixture.homeTeam());
         });
-        // when
-        var places = service.finalPlaces(StatsPeriod.of(null, List.of(season()), false)).get(fixture.season().getId());
-        // then
-        assertThat(places).as("every team leads its own group, two of them play the final").containsOnly(
-                java.util.Map.entry(fixture.homeTeam().getId(), 1), java.util.Map.entry(subTeam.getId(), 2),
-                java.util.Map.entry(fixture.awayTeam().getId(), 3), java.util.Map.entry(parentSub.getId(), 3));
     }
 
     @Test
