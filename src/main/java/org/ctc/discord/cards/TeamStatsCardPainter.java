@@ -56,7 +56,7 @@ public class TeamStatsCardPainter {
         texts.add(new CardText(stats.rank() > 0 ? String.valueOf(stats.rank()) : "-", 116, 438, 180, 315, Align.LEFT, team));
         if (stats.rank() > 0) texts.add(new CardText("of " + stats.ranked(), 120, 488, 34, 360, Align.LEFT, Color.WHITE));
         texts.add(new CardText(String.valueOf(stats.matchPoints()), 116, 682, 120, 325, Align.LEFT, Color.WHITE));
-        texts.add(new CardText(stats.name(), 540, 0, 78, 840, Align.CENTER, onBar).centredOn(BAR_MIDDLE, font));
+        texts.add(CardText.centred(stats.name(), 540, BAR_MIDDLE, 78, 840, onBar, font));
         texts.add(shortName(stats, accent));
         var values = List.of(String.valueOf(stats.played()), stats.winRate() + "%", String.valueOf(stats.wins()), String.valueOf(stats.losses()),
                 String.valueOf(stats.pointsFor()), String.valueOf(stats.pointsAgainst()),
