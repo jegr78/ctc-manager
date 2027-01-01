@@ -8,7 +8,7 @@
     </div>
     <nav class="entity-section-nav" aria-label="Driver editing sections">
         <a href="#driver-identity">Identity</a><a th:if="${driverForm.id != null}" href="#driver-aliases">Aliases</a>
-        <a href="#driver-status">Status</a><a th:if="${driverForm.id != null}" href="#driver-assignments">Season assignments</a>
+        <a href="#driver-status">Status</a><a th:if="${driverForm.id != null}" href="#driver-account">Discord account</a><a th:if="${driverForm.id != null}" href="#driver-assignments">Season assignments</a>
     </nav>
     <div class="card">
         <form class="entity-editor-form" th:action="@{/admin/drivers/save}" th:object="${driverForm}" method="post">
@@ -49,6 +49,26 @@
                 <a th:href="@{/admin/drivers}" class="btn btn-secondary">Cancel</a>
             </div></div>
         </form>
+    </div>
+
+    <div th:if="${driverForm.id != null}" class="card mt-md" id="driver-account" th:data-member-search-url="@{/admin/signups/members}">
+        <h2>Discord account</h2>
+        <p class="form-hint mb-sm">The driver gets the Discord role of his team while he is in its roster in the active season.</p>
+        <p th:if="${account.notOnDiscord}"><span class="badge badge-warning">Not on Discord</span></p>
+        <form id="account-form" th:action="@{/admin/drivers/{id}/discord-account(id=${driverForm.id})}" method="post">
+            <input type="hidden" name="shown" th:value="${account.stored}">
+            <th:block th:with="fieldId='discordUserId', fieldValue=${enteredAccount ?: account.value}, fieldHint=${account.hint}"><th:block th:replace="~{admin/fragments/member-search :: field}"></th:block></th:block>
+        </form>
+        <div class="actions">
+            <button type="submit" form="account-form" class="btn btn-primary btn-sm">Save account</button>
+            <form th:if="${account.roleButton()}" th:action="@{/admin/drivers/{id}/discord-role(id=${driverForm.id})}" method="post">
+                <button type="submit" class="btn btn-secondary btn-sm">Give team role</button>
+            </form>
+            <form th:unless="${account.linked()}" th:action="@{/admin/drivers/{id}/not-on-discord(id=${driverForm.id})}" method="post">
+                <input type="hidden" name="marked" th:value="${!account.notOnDiscord}">
+                <button type="submit" class="btn btn-secondary btn-sm" th:text="${account.notOnDiscord ? 'Is on Discord' : 'Not on Discord'}"></button>
+            </form>
+        </div>
     </div>
 
     <div th:if="${driverForm.id != null}" class="card mt-md" id="driver-assignments">
@@ -107,6 +127,7 @@
         </form>
     </div>
     <script defer th:src="@{/admin/js/driver-aliases.js}"></script>
+    <script defer th:src="@{/admin/js/member-search.js}"></script>
 </section>
 </body>
 </html>

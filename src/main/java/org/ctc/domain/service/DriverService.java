@@ -44,7 +44,8 @@ public class DriverService {
             if (removal == null) return null;
             return "Remove " + registration.getDriver().getPsnId() + " from " + registration.getSeason().getDisplayLabel()
                     + (removal == RosterService.Removal.DEREGISTER ? "? He leaves the roster and is free for other teams."
-                    : "? He stays registered, because he has results, and is no longer active.");
+                    : "? He stays registered, because he has results, and is no longer active.")
+                    + (registration.getDriver().getDiscordUserId() == null ? " Check his Discord role by hand." : " His Discord role is removed too.");
         }
     }
 

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.backup.lock.ImportLockService;
@@ -156,6 +157,11 @@ public class TeamRoleService {
                 .anyMatch(person -> organisation.stream().anyMatch(team -> LineupTargetRules.sameOrganisation(team, person.getSeasonTeam().getTeam())));
         return new Step(who, driver.getPsnId(), driver.getId(), account, give, List.copyOf(take.values()),
                 left == null ? null : left.getParentOrSelf().getShortName(), contact);
+    }
+
+    /** The roles of the team's organisation in the season. */
+    public static Set<String> roleIds(Season season, Team team) {
+        return organisation(season, team).stream().map(Team::getDiscordRoleId).filter(role -> hasText(role)).collect(Collectors.toUnmodifiableSet());
     }
 
     /** The main team and sub-teams of the team, and those of its successor in the season. */

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+    <!--/* Needs fieldId, fieldValue and fieldHint, and around it an element with data-member-search-url. */-->
+    <div th:fragment="field" class="member-account" data-member-fields>
+        <div class="form-group">
+            <label th:for="${fieldId}">Discord account</label>
+            <input type="text" th:id="${fieldId}" name="discordUserId" th:value="${fieldValue}" inputmode="numeric" maxlength="20" autocomplete="off"
+                   pattern="[0-9]{17,20}" title="17 to 20 digits" th:aria-describedby="|${fieldId}-hint|">
+            <small th:id="|${fieldId}-hint|" class="form-hint" th:text="${fieldHint ?: 'Optional. The user ID of 17 to 20 digits'}"></small>
+        </div>
+        <div class="signup-search" data-member-search hidden>
+            <div class="form-group">
+                <label th:for="|${fieldId}-search|">Find on Discord</label>
+                <input type="search" th:id="|${fieldId}-search|" maxlength="64" autocomplete="off">
+            </div>
+            <button type="button" class="btn btn-secondary">Search</button>
+            <p class="form-hint" role="status"></p>
+            <ul class="signup-hits" data-member-hits></ul>
+        </div>
+    </div>
+</body>
+</html>

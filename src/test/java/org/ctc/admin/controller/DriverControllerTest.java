@@ -605,7 +605,7 @@ class DriverControllerTest {
 		var form = page.selectFirst("form[action$=/remove-from-season]");
 		assertEquals(fixture.season().getId().toString(), form.selectFirst("input[name=seasonId]").val());
 		assertEquals(effect, form.selectFirst("input[name=shown]").val());
-		assertEquals("Remove Test_Roster_Effect from " + fixture.season().getDisplayLabel() + "? " + consequence, form.attr("data-confirm"));
+		assertEquals("Remove Test_Roster_Effect from " + fixture.season().getDisplayLabel() + "? " + consequence + " Check his Discord role by hand.", form.attr("data-confirm"));
 		assertEquals("Remove from season", form.selectFirst("button").text());
 		assertTrue(page.select("form[action$=/bring-back]").isEmpty());
 		assertFalse(page.text().contains("No longer active"));
