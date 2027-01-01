@@ -1,6 +1,7 @@
 # Cards for /stats and the new /teamcard
 
-Status: approved by the owner on 2026-12-31, including the points marked "call".
+Status: approved by the owner on 2026-12-31, including the points marked "call". For `/stats team` the card of
+`2027-01-01-team-stats-card-design.md` replaces the Team Card.
 
 ## Intent
 
