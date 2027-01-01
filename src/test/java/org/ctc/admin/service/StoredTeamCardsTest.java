@@ -69,8 +69,6 @@ class StoredTeamCardsTest {
 		enter(newer, alpha);
 		// when / then
 		assertThat(cards.newest(alpha.getId())).get().extracting(StoredTeamCards.StoredCard::seasonTitle).isEqualTo(older.title());
-		assertThat(cards.inSeason(alpha.getId(), newer.getId())).as("a chosen season never shows another one").isEmpty();
-		assertThat(cards.inSeason(alpha.getId(), older.getId())).isPresent();
 	}
 
 	@Test
@@ -95,7 +93,6 @@ class StoredTeamCardsTest {
 		replaced.setSuccessor(enter(newer, successor));
 		store(replaced, PNG);
 		// when / then
-		assertThat(cards.inSeason(alpha.getId(), newer.getId())).as("the file may be that of the successor").isEmpty();
 		assertThat(cards.newest(alpha.getId())).get().extracting(StoredTeamCards.StoredCard::seasonId).isEqualTo(older.getId());
 		assertThat(cards.bySeasonTeam(replaced.getId())).isEmpty();
 		assertThat(cards.newest(successor.getId())).isPresent();

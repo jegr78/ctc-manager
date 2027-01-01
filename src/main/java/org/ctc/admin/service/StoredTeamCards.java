@@ -45,11 +45,6 @@ public class StoredTeamCards {
 		return first(seasons.counted().reversed(), entry -> entry.getTeam().getId().equals(teamId));
 	}
 
-	public Optional<StoredCard> inSeason(UUID teamId, UUID seasonId) {
-		var season = seasons.counted().stream().filter(row -> row.getId().equals(seasonId)).toList();
-		return first(season, entry -> entry.getTeam().getId().equals(teamId));
-	}
-
 	public Optional<StoredCard> bySeasonTeam(UUID seasonTeamId) {
 		return first(seasons.counted(), entry -> entry.getId().equals(seasonTeamId));
 	}

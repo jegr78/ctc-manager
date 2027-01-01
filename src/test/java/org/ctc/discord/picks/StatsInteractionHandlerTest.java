@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.ctc.admin.service.StoredTeamCards;
 import org.ctc.discord.cards.DriverCardPainter;
+import org.ctc.discord.cards.TeamStatsCardPainter;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.StatsSeasonService;
@@ -30,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 class StatsInteractionHandlerTest {
     final java.time.Clock clock = java.time.Clock.fixed(PickGatewayReplyTest.NOW, java.time.ZoneOffset.UTC);
     final PickGatewayResponse response = mock(PickGatewayResponse.class);
+    private static final byte[] BACKGROUND = {1, 2};
     private static final UUID PROFILE_SEASON = UUID.randomUUID();
     final PickGatewayResponse.Continuation continuation = mock(PickGatewayResponse.Continuation.class);
     final DriverStatsService drivers = mock(DriverStatsService.class);
@@ -38,7 +40,8 @@ class StatsInteractionHandlerTest {
     final SiteProfileLinks links = mock(SiteProfileLinks.class);
     final StoredTeamCards cards = mock(StoredTeamCards.class);
     final DriverCardPainter painter = mock(DriverCardPainter.class);
-    final StatsInteractionHandler handler = new StatsInteractionHandler(drivers, teams, seasons, links, cards, painter,
+    final TeamStatsCardPainter teamPainter = mock(TeamStatsCardPainter.class);
+    final StatsInteractionHandler handler = new StatsInteractionHandler(drivers, teams, seasons, links, cards, painter, teamPainter,
             new PublicAnswers(new PublicWorkBudget(new PickGatewaySettings()), new PublicReplyLimit(clock)));
     int members;
 
@@ -267,43 +270,80 @@ class StatsInteractionHandlerTest {
     }
 
     @Test
-    void givenAlltimeForASubTeam_whenAnswering_thenShowAndShareItsOwnNewestCard() {
+    void givenAlltimeForASubTeam_whenAnswering_thenDrawTheParentsFiguresOnItsNewestBackground() {
         // given
         when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
         var parent = UUID.randomUUID();
         var sub = UUID.randomUUID();
-        when(teams.stats("Test Alpha One", StatsScope.ALLTIME, null)).thenReturn(team(parent, null));
+        var stats = team(parent, null);
+        when(teams.stats("Test Alpha One", StatsScope.ALLTIME, null)).thenReturn(stats);
         when(teams.identify("Test Alpha One")).thenReturn(new TeamStatsService.TeamRef(sub, "Test Alpha One"));
-        var card = card(sub);
-        when(cards.newest(sub)).thenReturn(Optional.of(card));
+        when(cards.newestStatsBackground(parent)).thenReturn(Optional.of(BACKGROUND));
+        when(teamPainter.paint(stats, BACKGROUND)).thenReturn(Optional.of(new byte[]{7}));
         // when
         handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "team", null, Map.of("name", List.of("Test Alpha One"))), reply());
         // then
         var sent = sent();
-        assertThat(sent.image()).isEqualTo(card.image());
-        assertThat(sent.embed().footer()).isEqualTo("Card of 28 Dec 2026 · Season 5 - 2026");
+        assertThat(sent.image().name()).isEqualTo("team-stats-card.png");
+        assertThat(sent.image().bytes()).containsExactly(7);
+        assertThat(sent.embed().footer()).as("the figures are live").isNull();
         assertThat(sent.embed().fields()).as("the figures stay as text").isNotEmpty();
-        assertThat(sent.buttons().getFirst().id()).isEqualTo(StatsInteractionHandler.SHARE + "t:" + sub + ":a:-");
+        assertThat(sent.buttons().getFirst().id()).as("the share names the chosen team").isEqualTo(StatsInteractionHandler.SHARE + "t:" + sub + ":a:-");
     }
 
     @Test
-    void givenSeasonScope_whenAnswering_thenShowOnlyTheCardOfThatSeason() {
+    void givenSeasonScope_whenAnswering_thenOnlyTheBackgroundOfThatSeasonCounts() {
         // given
         when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
         var season = new Season("CTC", 2026, 1);
         season.setId(UUID.randomUUID());
         var team = UUID.randomUUID();
         when(teams.stats("Test Alpha", StatsScope.CURRENT, null)).thenReturn(team(team, season));
-        when(cards.inSeason(team, season.getId())).thenReturn(Optional.empty());
         // when
         handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "team", null,
                 Map.of("name", List.of("Test Alpha"), "scope", List.of("current"))), reply());
         // then
+        assertThat(sent().image()).isNull();
+        verify(cards).statsBackground(team, season.getId());
+        verifyNoMoreInteractions(cards);
+        verifyNoInteractions(teamPainter);
+    }
+
+    @Test
+    void givenFailedDrawing_whenAnswering_thenSendTheSameText() {
+        // given
+        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
+        var id = UUID.randomUUID();
+        var stats = team(id, null);
+        when(teams.stats("Test Alpha", StatsScope.ALLTIME, null)).thenReturn(stats);
+        when(teams.identify("Test Alpha")).thenReturn(new TeamStatsService.TeamRef(id, "Test Alpha"));
+        when(cards.newestStatsBackground(id)).thenReturn(Optional.of(BACKGROUND));
+        when(teamPainter.paint(stats, BACKGROUND)).thenReturn(Optional.empty());
+        // when
+        handler.onInteraction(event(PickGatewayInteraction.Kind.COMMAND, "team", null, Map.of("name", List.of("Test Alpha"))), reply());
+        // then
         var sent = sent();
         assertThat(sent.image()).isNull();
-        assertThat(sent.embed().footer()).isNull();
-        verify(cards).inSeason(team, season.getId());
-        verify(cards, never()).newest(any());
+        assertThat(sent.embed()).isEqualTo(StatsEmbeds.team(stats, null));
+    }
+
+    @Test
+    void givenShareClickForATeam_whenClicking_thenTheCardIsDrawnAgainAndPosted() {
+        // given
+        when(response.deferPrivate()).thenReturn(CompletableFuture.completedFuture(continuation));
+        var id = UUID.randomUUID();
+        var stats = team(id, null);
+        when(teams.exists(id)).thenReturn(true);
+        when(teams.stats(id.toString(), StatsScope.ALLTIME, null)).thenReturn(stats);
+        when(teams.identify(id.toString())).thenReturn(new TeamStatsService.TeamRef(id, "Test Alpha"));
+        when(cards.newestStatsBackground(id)).thenReturn(Optional.of(BACKGROUND));
+        when(teamPainter.paint(stats, BACKGROUND)).thenReturn(Optional.of(new byte[]{7}));
+        // when
+        handler.onInteraction(button(StatsInteractionHandler.SHARE + "t:" + id + ":a:-"), reply());
+        // then
+        var posted = ArgumentCaptor.forClass(PickGatewayMessage.class);
+        verify(continuation).postVisible(posted.capture());
+        assertThat(posted.getValue().image().bytes()).containsExactly(7);
     }
 
     @Test
@@ -336,11 +376,6 @@ class StatsInteractionHandlerTest {
     private static TeamStats team(UUID id, Season season) {
         return new TeamStats(id, "Test Alpha", "T-ALF", StatsPeriod.of(season, season == null ? List.of() : List.of(season), false), 1, 2, null, 1, 1, 0, 0, 10, 5,
                 3, 2, null, 1, null, 0, 0, 0, List.of(), PROFILE_SEASON);
-    }
-
-    private static StoredTeamCards.StoredCard card(UUID team) {
-        return new StoredTeamCards.StoredCard(UUID.randomUUID(), team, "Test Alpha One", UUID.randomUUID(), "Season 5 - 2026",
-                java.time.LocalDate.of(2026, 12, 28), new PickGatewayMessage.Image("team-card.png", new byte[]{1}));
     }
 
     private PickGatewayReply reply() { return new PickGatewayReply(response, clock, PickGatewayReplyTest.NOW, new AtomicLong()::get, Runnable::run); }
