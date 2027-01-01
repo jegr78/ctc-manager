@@ -61,10 +61,12 @@ public class TeamCardController {
 					st,
 					ratings.get(st.getId()),
 					teamCardService.cardExists(st),
-					teamCardService.getCardPath(st)
+					teamCardService.getCardPath(st),
+					teamCardService.lacksStatsBackground(st)
 			)).toList();
 			model.addAttribute("season", activeSeason);
 			model.addAttribute("cardStates", cardStates);
+			model.addAttribute("missingStatsBackgrounds", cardStates.stream().filter(CardState::lacksStatsBackground).count());
 			var choices = matchdayTeamCards.choices(activeSeason);
 			model.addAttribute("matchdayChoices", choices);
 			// The form still sends the matchday of the previous season after a season change.
@@ -84,7 +86,7 @@ public class TeamCardController {
 	public String generate(@PathVariable UUID seasonTeamId, RedirectAttributes redirectAttributes) {
 		var seasonTeam = teamManagementService.findSeasonTeamById(seasonTeamId);
 		try {
-			teamCardService.generateCard(seasonTeam);
+			teamCardService.generateWithStatsBackground(seasonTeam);
 			redirectAttributes.addFlashAttribute("successMessage",
 					"Card generated: " + seasonTeam.getTeam().getShortName());
 		} catch (IOException | RuntimeException e) {
@@ -172,6 +174,6 @@ public class TeamCardController {
 				"team-cards-" + season.getName().replaceAll("[^a-zA-Z0-9-]", "_") + ".zip");
 	}
 
-	public record CardState(SeasonTeam seasonTeam, Integer rating, boolean exists, String cardPath) {
+	public record CardState(SeasonTeam seasonTeam, Integer rating, boolean exists, String cardPath, boolean lacksStatsBackground) {
 	}
 }
