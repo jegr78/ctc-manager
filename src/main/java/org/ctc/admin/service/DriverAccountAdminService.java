@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.DriverAccountsForm;
 import org.ctc.discord.service.AccountSuggestions;
@@ -76,7 +75,7 @@ public class DriverAccountAdminService {
 		var wanted = Wanted.of(driver, place.map(DriverAccountAdminService::roles).orElse(Set.of()));
 		var suggested = suggestions.suggest(Map.of(driverId, wanted), listing.members(), linked()).get(driverId);
 		return suggested == null ? new AccountView("", "", null, false, place.isPresent())
-				: new AccountView("", suggested.userId(), "Suggested by name: " + suggested.label() + ". Check it, then save", false, place.isPresent());
+				: new AccountView("", suggested.userId(), AccountSuggestions.hint(suggested, wanted.roleIds()) + ", then save", false, place.isPresent());
 	}
 
 	/** Stores or clears the account and lets the role follow. Throws BusinessRuleException when the account cannot be linked. */
@@ -126,16 +125,15 @@ public class DriverAccountAdminService {
 		var roleIds = TeamRoleService.roleIds(season, shown);
 		var linked = linked();
 		var wanted = waiting.stream().collect(Collectors.toMap(Driver::getId, driver -> Wanted.of(driver, roleIds)));
-		var suggested = suggestions.suggest(wanted, listing.members(), linked);
 		var members = listing.members().stream().filter(member -> !linked.contains(member.userId()))
 				.filter(member -> member.roleIds().stream().anyMatch(roleIds::contains)).toList();
+		var suggested = suggestions.suggest(wanted, members, linked);
 		return new TeamPage(choices, shown.getId(), waiting.stream().map(driver -> row(driver, wanted.get(driver.getId()), members, suggested.get(driver.getId()))).toList(),
 				listing.problem());
 	}
 
 	private Row row(Driver driver, Wanted wanted, List<Member> members, Member suggested) {
-		var offered = suggested == null || members.contains(suggested) ? members : Stream.concat(Stream.of(suggested), members.stream()).toList();
-		var ranked = suggestions.bySimilarity(wanted, offered).stream()
+		var ranked = suggestions.bySimilarity(wanted, members).stream()
 				.collect(Collectors.partitioningBy(Ranked::similar, Collectors.mapping(each -> new MemberChoice(each.member().userId(), each.member().label()), Collectors.toList())));
 		return new Row(driver.getId(), driver.getPsnId(), driver.getNickname(), ranked.get(true), ranked.get(false), suggested == null ? null : suggested.userId());
 	}

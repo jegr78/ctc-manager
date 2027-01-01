@@ -168,7 +168,7 @@ public class RosterRequestAdminService {
 		return items.stream().collect(Collectors.toMap(Item::id, item -> {
 			if (item.refusal() != null) return new AccountField(item.form().getDiscordUserId(), null);
 			var member = suggested.get(item.id());
-			return member == null ? new AccountField("", listing.problem()) : new AccountField(member.userId(), "Suggested by name: " + member.label() + ". Check it");
+			return member == null ? new AccountField("", listing.problem()) : new AccountField(member.userId(), AccountSuggestions.hint(member, item.wanted().roleIds()));
 		}));
 	}
 

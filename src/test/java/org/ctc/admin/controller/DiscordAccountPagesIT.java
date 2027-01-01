@@ -357,6 +357,20 @@ class DiscordAccountPagesIT {
     }
 
     @Test
+    void givenMemberWithTheNameButWithoutTheRole_whenOpeningThePages_thenOnlyTheDriverPageSuggestsHimAndSaysSo() throws Exception {
+        assign();
+        members(member(account, "falken" + id));
+
+        var row = page("/admin/drivers/discord-accounts").selectFirst("[data-driver=" + driver.getId() + "]");
+        assertThat(row.select("option").eachText()).containsExactly("Choose a member", "Not on Discord");
+        assertThat(row.select("option[selected]")).isEmpty();
+
+        var page = driverPage();
+        assertThat(page.select("#driver-account input[name=discordUserId]").val()).isEqualTo(account);
+        assertThat(page.select("#driver-account").text()).contains("Suggested by name: falken" + id + ", who does not have the role of the team. Check it");
+    }
+
+    @Test
     void givenChosenMembers_whenSaving_thenLinksMarksAndLeavesTheRest() throws Exception {
         // given
         assign();

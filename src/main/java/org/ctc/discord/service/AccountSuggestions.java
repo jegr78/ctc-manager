@@ -76,6 +76,12 @@ public class AccountSuggestions {
         return suggested;
     }
 
+    /** What the admin reads beside a filled in suggestion. */
+    public static String hint(Member suggested, Set<String> roleIds) {
+        boolean role = suggested.roleIds().stream().anyMatch(roleIds::contains);
+        return "Suggested by name: " + suggested.label() + (role ? "" : ", who does not have the role of the team") + ". Check it";
+    }
+
     /** All members, those with a similar name first, then by name. */
     public List<Ranked> bySimilarity(Wanted wanted, List<Member> members) {
         var tags = tags();
