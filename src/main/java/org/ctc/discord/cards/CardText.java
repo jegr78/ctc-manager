@@ -58,6 +58,12 @@ record CardText(String value, int x, int baseline, int size, int maxWidth, Align
         return png.toByteArray();
     }
 
+    /** The text with its capital letters centred on this height, whatever size it shrinks to. */
+    CardText centredOn(double middle, Font base) {
+        double capitals = fit(base).font().createGlyphVector(METRICS, "H").getVisualBounds().getHeight();
+        return new CardText(value, x, (int) Math.round(middle + capitals / 2), size, maxWidth, align, color, tracking);
+    }
+
     /** Shrinks the text to its width and cuts it only at the smallest size. */
     Fitted fit(Font base) {
         var spaced = tracking == 0 ? base : base.deriveFont(Map.of(TextAttribute.TRACKING, tracking));

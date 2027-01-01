@@ -2,8 +2,10 @@ package org.ctc.discord.cards;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,6 +19,8 @@ import org.ctc.domain.model.Season;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.TeamStats;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TeamStatsCardPainterTest {
     private static final Color BLUE = new Color(0x1d7aff);
@@ -80,6 +84,17 @@ class TeamStatsCardPainterTest {
         assertThat(colours(card, 961, 996, 752, 889)).containsExactly(Color.YELLOW.getRGB());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {3, 12, 20, 60})
+    void givenNameOfAnyLength_whenPainting_thenItStandsInTheMiddleOfTheBar(int letters) throws Exception {
+        // when
+        var card = paint(alltime("H".repeat(letters), 0, 1, 1), Color.YELLOW);
+        // then
+        var rows = IntStream.rangeClosed(752, 889)
+                .filter(y -> IntStream.rangeClosed(120, 960).anyMatch(x -> card.getRGB(x, y) == DARK.getRGB())).summaryStatistics();
+        assertThat((rows.getMin() + rows.getMax()) / 2.0).isCloseTo(820.5, within(1.5));
+    }
+
     @Test
     void givenUnusableBackground_whenPainting_thenEmpty() throws Exception {
         // given
@@ -120,7 +135,9 @@ class TeamStatsCardPainterTest {
         return out.toByteArray();
     }
 
-    private static List<CardText> texts(TeamStats stats) { return TeamStatsCardPainter.texts(stats, BLUE, Color.WHITE, Color.PINK); }
+    private static List<CardText> texts(TeamStats stats) {
+        return TeamStatsCardPainter.texts(stats, BLUE, Color.WHITE, Color.PINK, new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+    }
 
     private static TeamStats alltime(String name, int draws, int playoffs, int titles) {
         return new TeamStats(UUID.randomUUID(), name, "T-ALF", StatsPeriod.of(null, List.of(), false), 2, 16, null, 46, 28, draws, 18,
