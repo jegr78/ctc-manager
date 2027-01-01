@@ -2,15 +2,13 @@ package org.ctc.discord.cards;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.awt.Font;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
-import org.ctc.discord.cards.DriverCardPainter.Align;
-import org.ctc.discord.cards.DriverCardPainter.Text;
+import org.ctc.discord.cards.CardText.Align;
 import org.ctc.discord.picks.PickGatewayMessage;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.stats.DriverStats;
@@ -29,10 +27,10 @@ class DriverCardPainterTest {
         // when
         var texts = DriverCardPainter.texts(season("Testy"));
         // then
-        assertThat(texts).extracting(Text::value).containsExactly("SEASON 5 - 2026", "4", "of 62", "412", "Test_Driver_07", "Testy",
+        assertThat(texts).extracting(CardText::value).containsExactly("SEASON 5 - 2026", "4", "of 62", "412", "Test_Driver_07", "Testy",
                 "Test Racing Alpha", "14", "3", "7", "2", "5", "P1", "P4.6", "29.4", "1 guest race · 1 DSQ");
         assertThat(texts).filteredOn(text -> List.of("14", "3", "7", "2", "5", "P1", "P4.6", "29.4").contains(text.value()))
-                .as("two columns of four rows").extracting(Text::x, Text::baseline)
+                .as("two columns of four rows").extracting(CardText::x, CardText::baseline)
                 .containsExactly(tuple(142, 1134), tuple(574, 1134), tuple(142, 1320), tuple(574, 1320),
                         tuple(142, 1506), tuple(574, 1506), tuple(142, 1692), tuple(574, 1692));
         assertThat(texts.getFirst().align()).isEqualTo(Align.RIGHT);
@@ -44,7 +42,7 @@ class DriverCardPainterTest {
         var stats = new DriverStats(UUID.randomUUID(), "Test_Driver_07", null, StatsPeriod.of(null, List.of(), false), 128, 214, 10482, 186, 24, 71,
                 19, 33, 1, 12.4, 3, 2, 6, List.of("Test Alpha", "Test Beta", "Test Gamma"), 2, null);
         // when / then
-        assertThat(DriverCardPainter.texts(stats)).extracting(Text::value)
+        assertThat(DriverCardPainter.texts(stats)).extracting(CardText::value)
                 .contains("ALLTIME", "Test Alpha, Test Beta, Test Gamma +2", "6 seasons · 3 guest races · 2 DSQs");
     }
 
@@ -54,7 +52,7 @@ class DriverCardPainterTest {
         var stats = new DriverStats(UUID.randomUUID(), "Test_Driver_07", null, StatsPeriod.of(null, List.of(), false), 0, 0, 0, 1, 0, 0,
                 0, 0, 0, null, 0, 1, 1, List.of(), 0, null);
         // when
-        var values = DriverCardPainter.texts(stats).stream().map(Text::value).toList();
+        var values = DriverCardPainter.texts(stats).stream().map(CardText::value).toList();
         // then
         assertThat(values).filteredOn("-"::equals).as("rank, best and average").hasSize(3);
         assertThat(values).noneMatch(value -> value.startsWith("of ")).noneMatch(String::isEmpty);
@@ -67,25 +65,7 @@ class DriverCardPainterTest {
         // when
         var texts = DriverCardPainter.texts(season(nickname));
         // then
-        assertThat(texts).hasSize(15).filteredOn(text -> text.value().equals("Test Racing Alpha")).extracting(Text::baseline).containsExactly(944);
-    }
-
-    @Test
-    void givenLongTexts_whenFitting_thenTheyShrinkAndAreCutOnlyAtTheSmallestSize() throws Exception {
-        // given
-        var font = Font.createFont(Font.TRUETYPE_FONT, new ClassPathResource("static/admin/fonts/ConthraxSb.ttf").getInputStream());
-        var name = new Text("WWWW_Longest-ID_W", 540, 848, 78, 840, Align.CENTER, null);
-        var teams = new Text("Test Motorsport Community Racing Alpha, ".repeat(4), 540, 992, 30, 840, Align.CENTER, null);
-        // when
-        var shrunk = DriverCardPainter.fit(name, font);
-        var cut = DriverCardPainter.fit(teams, font);
-        // then
-        assertThat(shrunk.value()).isEqualTo(name.value());
-        assertThat(shrunk.width()).isLessThanOrEqualTo(840);
-        assertThat(shrunk.font().getSize()).isBetween(21, 77);
-        assertThat(cut.value()).startsWith("Test Motorsport").endsWith("…");
-        assertThat(cut.width()).isLessThanOrEqualTo(840);
-        assertThat(cut.font().getSize()).isEqualTo(20);
+        assertThat(texts).hasSize(15).filteredOn(text -> text.value().equals("Test Racing Alpha")).extracting(CardText::baseline).containsExactly(944);
     }
 
     @Test
