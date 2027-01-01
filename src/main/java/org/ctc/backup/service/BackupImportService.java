@@ -918,6 +918,7 @@ public class BackupImportService {
         row = org.ctc.backup.schema.HomeSideArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.BroadcastArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.RosterStateArchive.normalize(version, table, row);
+        row = org.ctc.backup.schema.DriverAccountArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.PickWindowArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.TrackEnvironmentArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.RaceStartArchive.normalize(version, table, row);
@@ -1001,6 +1002,7 @@ public class BackupImportService {
         var recordedIncidentValidator = new org.ctc.backup.schema.RecordedIncidentBackupValidator(manifest.schemaVersion());
         var communityLinkValidator = new org.ctc.backup.schema.CommunityLinkBackupValidator(manifest.schemaVersion());
         var rosterRequestValidator = new org.ctc.backup.schema.RosterRequestBackupValidator(manifest.schemaVersion());
+        var driverAccountValidator = new org.ctc.backup.schema.DriverAccountBackupValidator(manifest.schemaVersion());
         Map<String, Long> counts = new LinkedHashMap<>();
         long[] inflatedBytes = {0L};
         try (ZipFile zf = new ZipFile(staged.toFile())) {
@@ -1032,6 +1034,7 @@ public class BackupImportService {
                         recordedIncidentValidator.accept(ref.tableName(), row);
                         communityLinkValidator.accept(ref.tableName(), row);
                         rosterRequestValidator.accept(ref.tableName(), row);
+                        driverAccountValidator.accept(ref.tableName(), row);
                     }));
                 }
             }

@@ -16,7 +16,7 @@ import lombok.ToString;
 @Getter
 @Setter
 @NoArgsConstructor
-@ToString(exclude = {"seasonDrivers", "raceResults", "aliases"})
+@ToString(exclude = {"seasonDrivers", "raceResults", "aliases", "discordUserId"})
 public class Driver extends BaseEntity {
 
 	@Id
@@ -33,6 +33,13 @@ public class Driver extends BaseEntity {
 
 	@Column(nullable = false)
 	private boolean active = true;
+
+	/** Set only through {@code DriverAccountService}. */
+	@Column(name = "discord_user_id", length = 32, unique = true)
+	private String discordUserId;
+
+	@Column(name = "not_on_discord", nullable = false)
+	private boolean notOnDiscord;
 
 	@OneToMany(mappedBy = "driver")
 	private List<SeasonDriver> seasonDrivers = new ArrayList<>();

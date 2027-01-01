@@ -13,21 +13,6 @@ import org.springframework.stereotype.Component;
  * Restores rows into the {@code drivers} table from the
  * {@code data/drivers.json} array in a backup ZIP.
  *
- * <p>Schema reference (V1__initial_schema.sql):
- * <pre>
- * CREATE TABLE drivers (
- *   id UUID PRIMARY KEY,
- *   psn_id VARCHAR(255) NOT NULL UNIQUE,
- *   nickname VARCHAR(255) NOT NULL,
- *   active BOOLEAN NOT NULL DEFAULT TRUE,
- *   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
- *   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
- * );
- * </pre>
- *
- * <p>JSON shape (from {@code DriverMixIn}): {@code {"id":"<uuid>","psnId":"...","nickname":"...",
- * "active":true,"createdAt":"<iso>","updatedAt":"<iso>"}}.
- *
  * <p>Auditing bypass: written via {@link JdbcTemplate#batchUpdate} so
  * {@link org.ctc.domain.model.BaseEntity}'s {@code AuditingEntityListener} does NOT overwrite
  * the imported {@code createdAt}/{@code updatedAt} values (round-trip fidelity).
@@ -37,8 +22,8 @@ import org.springframework.stereotype.Component;
 public class DriverRestorer implements EntityRestorer {
 
     private static final String INSERT_SQL =
-            "INSERT INTO drivers (id, psn_id, nickname, active, created_at, updated_at) "
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
+            "INSERT INTO drivers (id, psn_id, nickname, active, discord_user_id, not_on_discord, created_at, updated_at) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
     @Override
     public String tableName() {
@@ -53,8 +38,10 @@ public class DriverRestorer implements EntityRestorer {
                     ps.setString(2, row.get("psnId").asText());
                     ps.setString(3, row.get("nickname").asText());
                     ps.setBoolean(4, row.get("active").asBoolean());
-                    ps.setObject(5, LocalDateTime.parse(row.get("createdAt").asText()));
-                    ps.setObject(6, LocalDateTime.parse(row.get("updatedAt").asText()));
+                    ps.setString(5, row.hasNonNull("discordUserId") ? row.get("discordUserId").asText() : null);
+                    ps.setBoolean(6, row.get("notOnDiscord").asBoolean());
+                    ps.setObject(7, LocalDateTime.parse(row.get("createdAt").asText()));
+                    ps.setObject(8, LocalDateTime.parse(row.get("updatedAt").asText()));
                 });
         log.debug("DriverRestorer: restored {} rows", rows.size());
     }

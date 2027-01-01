@@ -473,6 +473,24 @@ class DataAuditServiceIT {
     }
 
     @Test
+    void givenInvalidDiscordAccountsOfDrivers_whenAuditing_thenReportThemByIdOnly() {
+        // given
+        var invalid = testHelper.createDriver("Private_a" + id, "Private name");
+        invalid.setDiscordUserId("Private account");
+        var contradicting = testHelper.createDriver("Private_b" + id, "Private name");
+        contradicting.setDiscordUserId("523456789012345678");
+        contradicting.setNotOnDiscord(true);
+        flushAndClear();
+        // when
+        var findings = dataAuditService.audit().findings(Category.ROSTER_REQUESTS);
+        // then
+        for (var driver : List.of(invalid, contradicting)) {
+            assertThat(findings).filteredOn(finding -> finding.subject().equals("Driver " + driver.getId())).singleElement()
+                    .satisfies(finding -> assertThat(finding.evidence()).contains("cannot be restored").doesNotContain("Private", "523456789012345678"));
+        }
+    }
+
+    @Test
     void givenInvalidTeamManagerRole_whenAuditing_thenReportThatBackupsCannotBeRestored() {
         // given
         discordConfigs.getOrInitialize().setTeamManagerRoleId("Team Manager");

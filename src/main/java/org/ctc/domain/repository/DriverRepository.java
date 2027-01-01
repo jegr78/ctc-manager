@@ -15,6 +15,8 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 
 	Optional<Driver> findByPsnIdIgnoreCase(String psnId);
 
+	Optional<Driver> findByDiscordUserId(String discordUserId);
+
 	List<Driver> findByPsnIdIn(java.util.Collection<String> psnIds);
 
 	@Query("SELECT d FROM Driver d WHERE LOWER(d.psnId) IN :names")
