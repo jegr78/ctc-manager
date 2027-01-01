@@ -1,6 +1,6 @@
 # Discord team role follows the roster
 
-Status: draft, waiting for the owner's approval. Points marked "call" are proposals, not decisions of the owner.
+Status: approved by the owner on 2027-01-01. The points marked "call" were mine and are approved with it.
 
 ## Intent
 
