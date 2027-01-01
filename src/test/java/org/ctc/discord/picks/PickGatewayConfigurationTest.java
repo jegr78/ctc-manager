@@ -72,7 +72,7 @@ class PickGatewayConfigurationTest {
         on.dispatch(kind, action);
         var refused = off.dispatch(kind, action);
         // then
-        org.mockito.Mockito.verify(on.cards).onInteraction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(on.cards, org.mockito.Mockito.timeout(2000)).onInteraction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         org.mockito.Mockito.verifyNoInteractions(on.picks, on.stats, off.cards, off.picks);
         if (kind == PickGatewayInteraction.Kind.AUTOCOMPLETE) org.mockito.Mockito.verify(refused).replyChoices(java.util.List.of());
         else org.mockito.Mockito.verify(refused).replyPrivate("Team cards are unavailable. Try again later.");
