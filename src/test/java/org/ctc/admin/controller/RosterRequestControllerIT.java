@@ -545,7 +545,7 @@ class RosterRequestControllerIT {
 	}
 
 	private static List<String> buttons(Document page, UUID request) {
-		return item(page, request).select("button:not([disabled])").eachText();
+		return item(page, request).select(".actions button:not([disabled])").eachText();
 	}
 
 	private static MockHttpServletRequestBuilder submit(Element form, String decision) {

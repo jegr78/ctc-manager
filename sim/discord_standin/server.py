@@ -259,6 +259,33 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {"user": {"id": member["id"], "username": member["username"], "bot": member.get("bot", False)},
                      "nick": None, "roles": member["roles"]}
 
+    def members(self, guild_id):
+        self.require_guild(guild_id)
+        limit, after = self.query_int("limit", 1, 1, 1000), self.query_int("after", 0, 0, 2 ** 63)
+        listed = sorted((m for m in STATE.guild["members"] if int(m["id"]) > after), key=lambda m: int(m["id"]))
+        return 200, [self.member(guild_id, m["id"])[1] for m in listed[:limit]]
+
+    def add_member_role(self, guild_id, user_id, role_id):
+        return self.change_member_role(guild_id, user_id, role_id, True)
+
+    def remove_member_role(self, guild_id, user_id, role_id):
+        return self.change_member_role(guild_id, user_id, role_id, False)
+
+    def change_member_role(self, guild_id, user_id, role_id, given):
+        self.require_guild(guild_id)
+        with STATE.lock:
+            member = STATE.member(user_id)
+            if member is None:
+                raise Problem(404, "Unknown Member", 10007)
+            if all(role["id"] != role_id for role in STATE.guild["roles"]):
+                raise Problem(404, "Unknown Role", 10011)
+            kept = [role for role in member["roles"] if role != role_id]
+            if not given:
+                member["roles"] = kept
+            elif len(kept) == len(member["roles"]):
+                member["roles"] = kept + [role_id]
+        return 204, None
+
     def active_threads(self, guild_id):
         self.require_guild(guild_id)
         with STATE.lock:
@@ -608,6 +635,9 @@ ROUTES = [(verb, re.compile(pattern), route) for verb, pattern, route in [
     ("GET", API + r"/guilds/(\d+)/channels", Handler.channels),
     ("POST", API + r"/guilds/(\d+)/channels", Handler.create_channel),
     ("GET", API + r"/guilds/(\d+)/members/(\d+)", Handler.member),
+    ("GET", API + r"/guilds/(\d+)/members", Handler.members),
+    ("PUT", API + r"/guilds/(\d+)/members/(\d+)/roles/(\d+)", Handler.add_member_role),
+    ("DELETE", API + r"/guilds/(\d+)/members/(\d+)/roles/(\d+)", Handler.remove_member_role),
     ("GET", API + r"/guilds/(\d+)/threads/active", Handler.active_threads),
     ("GET", API + r"/channels/(\d+)", Handler.get_channel),
     ("PATCH", API + r"/channels/(\d+)", Handler.patch_channel),

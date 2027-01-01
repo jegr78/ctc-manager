@@ -1,6 +1,7 @@
 package org.ctc.discord;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
@@ -10,6 +11,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.patch;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.put;
+import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,6 +26,7 @@ import org.ctc.discord.dto.Thread;
 import org.ctc.discord.dto.Webhook;
 import org.ctc.discord.exception.DiscordAuthException;
 import org.ctc.discord.exception.DiscordCategoryFullException;
+import org.ctc.discord.exception.DiscordMissingPermissionsException;
 import org.ctc.discord.exception.DiscordNotFoundException;
 import org.ctc.discord.exception.DiscordTransientException;
 import org.ctc.testsupport.LocalWireMock;
@@ -283,5 +287,70 @@ class DiscordRestClientIT {
 				.isInstanceOf(DiscordTransientException.class);
 
 		wm.verify(4, deleteRequestedFor(urlPathEqualTo("/api/v10/channels/c500")));
+	}
+
+	private static final String MEMBER_ROLE = "/api/v10/guilds/111/members/222/roles/333";
+
+	@Test
+	void given204_whenChangingAMemberRole_thenSendsNoBody() throws Exception {
+		// given
+		wm.stubFor(put(urlPathEqualTo(MEMBER_ROLE)).willReturn(aResponse().withStatus(204)));
+		wm.stubFor(delete(urlPathEqualTo(MEMBER_ROLE)).willReturn(aResponse().withStatus(204)));
+
+		// when
+		client.addMemberRole("111", "222", "333");
+		client.removeMemberRole("111", "222", "333");
+
+		// then
+		wm.verify(1, putRequestedFor(urlPathEqualTo(MEMBER_ROLE)).withRequestBody(absent()));
+		wm.verify(1, deleteRequestedFor(urlPathEqualTo(MEMBER_ROLE)).withRequestBody(absent()));
+	}
+
+	@Test
+	void givenUnknownMember_whenAddingARole_thenNamesTheCause() {
+		// given
+		wm.stubFor(put(urlPathEqualTo(MEMBER_ROLE)).willReturn(aResponse().withStatus(404)
+				.withHeader("Content-Type", "application/json").withBody("{\"message\": \"Unknown Member\", \"code\": 10007}")));
+
+		// when / then
+		assertThatThrownBy(() -> client.addMemberRole("111", "222", "333"))
+				.isInstanceOfSatisfying(DiscordNotFoundException.class, failure -> assertThat(failure.isUnknownMember()).isTrue());
+	}
+
+	@Test
+	void givenRoleAboveTheBot_whenRemovingIt_thenMissingPermissions() {
+		// given
+		wm.stubFor(delete(urlPathEqualTo(MEMBER_ROLE)).willReturn(aResponse().withStatus(403)
+				.withHeader("Content-Type", "application/json").withBody("{\"message\": \"Missing Permissions\", \"code\": 50013}")));
+
+		// when / then
+		assertThatThrownBy(() -> client.removeMemberRole("111", "222", "333")).isInstanceOf(DiscordMissingPermissionsException.class);
+	}
+
+	@Test
+	void givenRateLimit_whenReadingTheRolesOfAMember_thenWaitsAndRepeats() throws Exception {
+		// given
+		String member = "/api/v10/guilds/111/members/222";
+		wm.stubFor(get(urlPathEqualTo(member)).inScenario("read").whenScenarioStateIs("Started").willSetStateTo("free")
+				.willReturn(aResponse().withStatus(429).withHeader("Retry-After", "0")));
+		wm.stubFor(get(urlPathEqualTo(member)).inScenario("read").whenScenarioStateIs("free")
+				.willReturn(okJson("{\"user\":{\"id\":\"222\",\"username\":\"x\"},\"roles\":[\"333\"]}")));
+
+		// when / then
+		assertThat(client.fetchMemberRoleIds("111", "222")).containsExactly("333");
+	}
+
+	@Test
+	void givenRateLimit_whenAddingARole_thenWaitsAndRepeats() throws Exception {
+		// given
+		wm.stubFor(put(urlPathEqualTo(MEMBER_ROLE)).inScenario("limit").whenScenarioStateIs("Started").willSetStateTo("free")
+				.willReturn(aResponse().withStatus(429).withHeader("Retry-After", "0")));
+		wm.stubFor(put(urlPathEqualTo(MEMBER_ROLE)).inScenario("limit").whenScenarioStateIs("free").willReturn(aResponse().withStatus(204)));
+
+		// when
+		client.addMemberRole("111", "222", "333");
+
+		// then
+		wm.verify(2, putRequestedFor(urlPathEqualTo(MEMBER_ROLE)));
 	}
 }

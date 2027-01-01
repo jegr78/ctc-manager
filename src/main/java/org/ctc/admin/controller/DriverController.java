@@ -6,9 +6,12 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.dto.DriverAccountForm;
 import org.ctc.admin.dto.DriverForm;
+import org.ctc.admin.service.DriverAccountAdminService;
 import org.ctc.admin.service.DriverDuplicateService;
 import org.ctc.admin.service.DriverListService;
+import org.ctc.discord.service.TeamRoleService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.exception.EntityNotFoundException;
 import org.ctc.domain.model.PsnAlias;
@@ -32,6 +35,8 @@ public class DriverController {
     private final DriverListService driverList;
     private final DriverDuplicateService driverDuplicates;
     private final RosterService rosterService;
+    private final DriverAccountAdminService driverAccounts;
+    private final TeamRoleService teamRoles;
 
     @GetMapping
     public String list(Model model) {
@@ -77,6 +82,7 @@ public class DriverController {
         model.addAttribute("seasonRows", editData.seasonRows());
         model.addAttribute("seasons", editData.allSeasons());
         model.addAttribute("teams", editData.allTeams());
+        model.addAttribute("account", driverAccounts.view(id));
         return "admin/driver-form";
     }
 
@@ -87,6 +93,7 @@ public class DriverController {
         model.addAttribute("seasonRows", data.seasonRows());
         model.addAttribute("seasons", data.allSeasons());
         model.addAttribute("teams", data.allTeams());
+        model.addAttribute("account", driverAccounts.view(form.getId()));
     }
 
     @PostMapping("/save")
@@ -127,6 +134,7 @@ public class DriverController {
         try {
             var message = driverService.assignToSeason(id, seasonId, teamId, moveConfirmed);
             redirectAttributes.addFlashAttribute("successMessage", message);
+            RoleFlash.add(redirectAttributes, teamRoles.applyMoves());
         } catch (BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
             redirectAttributes.addFlashAttribute("refusedSeasonId", seasonId);
@@ -140,6 +148,7 @@ public class DriverController {
                                    @RequestParam RosterService.Removal shown, RedirectAttributes redirectAttributes) {
         try {
             redirectAttributes.addFlashAttribute("successMessage", rosterService.removeFromSeason(id, seasonId, shown));
+            RoleFlash.add(redirectAttributes, teamRoles.applyMoves());
         } catch (BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
@@ -150,10 +159,41 @@ public class DriverController {
     public String bringBack(@PathVariable UUID id, @RequestParam UUID seasonId, RedirectAttributes redirectAttributes) {
         try {
             redirectAttributes.addFlashAttribute("successMessage", rosterService.bringBack(id, seasonId));
+            RoleFlash.add(redirectAttributes, teamRoles.applyMoves());
         } catch (BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return "redirect:/admin/drivers/" + id + "/edit";
+    }
+
+    @PostMapping("/{id}/discord-account")
+    public String saveDiscordAccount(@PathVariable UUID id, @ModelAttribute DriverAccountForm form, RedirectAttributes redirectAttributes) {
+        try {
+            var report = driverAccounts.change(id, form.getDiscordUserId(), form.getShown());
+            redirectAttributes.addFlashAttribute("successMessage", form.getDiscordUserId().isBlank() ? "Discord account removed" : "Discord account saved");
+            RoleFlash.add(redirectAttributes, report);
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+            redirectAttributes.addFlashAttribute("enteredAccount", form.getDiscordUserId());
+        }
+        return "redirect:/admin/drivers/" + id + "/edit#driver-account";
+    }
+
+    @PostMapping("/{id}/not-on-discord")
+    public String markNotOnDiscord(@PathVariable UUID id, @RequestParam boolean marked, RedirectAttributes redirectAttributes) {
+        try {
+            driverAccounts.markNotOnDiscord(id, marked);
+            redirectAttributes.addFlashAttribute("successMessage", marked ? "Marked as not on Discord" : "No longer marked as not on Discord");
+        } catch (BusinessRuleException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin/drivers/" + id + "/edit#driver-account";
+    }
+
+    @PostMapping("/{id}/discord-role")
+    public String giveDiscordRole(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+        RoleFlash.add(redirectAttributes, driverAccounts.giveRole(id));
+        return "redirect:/admin/drivers/" + id + "/edit#driver-account";
     }
 
     @PostMapping("/{id}/delete")
@@ -208,6 +248,7 @@ public class DriverController {
             redirectAttributes.addFlashAttribute("successMessage",
                     "Driver merged: " + source.getPsnId() + " into " + target.getPsnId()
                     + " — " + total + " references reassigned, " + dropped + " duplicates resolved");
+            RoleFlash.add(redirectAttributes, teamRoles.applyMoves());
             return "redirect:/admin/drivers/" + targetId;
         } catch (EntityNotFoundException | BusinessRuleException e) {
             redirectAttributes.addFlashAttribute("errorMessage",

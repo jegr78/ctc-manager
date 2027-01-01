@@ -43,7 +43,7 @@
             <p id="accentColor-error" class="field-error" th:errors="*{accentColor}"></p>
         </div>
     </div>
-    <div th:fragment="person" class="signup-person">
+    <div th:fragment="person" class="signup-person" data-member-fields>
         <div class="form-group">
             <label th:for="|people${row.index}.role|">Role<span class="sr-only" th:text="| of person ${row.count}|"></span></label>
             <select th:field="*{people[__${row.index}__].role}" required th:attr="aria-invalid=${#fields.hasErrors('people[__${row.index}__].role')}" th:aria-describedby="|person-${row.index}-role-error|">

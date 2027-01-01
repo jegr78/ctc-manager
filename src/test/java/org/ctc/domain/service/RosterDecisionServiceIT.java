@@ -57,6 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class RosterDecisionServiceIT {
 
 	private static final ManagementPickActor ADMIN = new ManagementPickActor("test-admin");
+	private static final String ACCOUNT = "60000000000000006";
 
 	@Autowired private RosterDecisionService service;
 	@Autowired private RosterAssessor assessor;
@@ -124,6 +125,76 @@ class RosterDecisionServiceIT {
 	}
 
 	@Test
+	void givenNewFreeReturningAndMovedDriver_whenApprovedWithAnAccount_thenAllAreLinked() {
+		// given
+		var fresh = add(main, newId);
+		register(other, rival);
+		var moved = add(main, other);
+		var free = add(main, driver);
+
+		// when
+		service.approve(shown(fresh), null, true, null, ACCOUNT + "1", ADMIN);
+		service.approve(shown(moved), null, false, rival.getId(), ACCOUNT + "2", ADMIN);
+		service.approve(shown(free), null, false, null, " " + ACCOUNT + "3 ", ADMIN);
+
+		// then
+		assertThat(drivers.findByPsnId(newId).orElseThrow().getDiscordUserId()).isEqualTo(ACCOUNT + "1");
+		assertThat(drivers.findById(other.getId()).orElseThrow().getDiscordUserId()).isEqualTo(ACCOUNT + "2");
+		assertThat(drivers.findById(driver.getId()).orElseThrow().getDiscordUserId()).isEqualTo(ACCOUNT + "3");
+
+		// given
+		tx.executeWithoutResult(status -> registrations.findBySeasonIdAndDriverId(season.getId(), driver.getId()).orElseThrow().setInRoster(false));
+		tx.executeWithoutResult(status -> drivers.findById(driver.getId()).orElseThrow().setDiscordUserId(null));
+		var back = request(main, RosterRequestKind.BRING_BACK, driver, null, null);
+
+		// when
+		service.approve(shown(back), null, false, null, ACCOUNT + "3", ADMIN);
+
+		// then
+		assertThat(drivers.findById(driver.getId()).orElseThrow().getDiscordUserId()).isEqualTo(ACCOUNT + "3");
+	}
+
+	@Test
+	void givenAccountOfAnotherDriver_whenApproved_thenRefusedAndNothingIsStored() {
+		// given
+		tx.executeWithoutResult(status -> drivers.findById(other.getId()).orElseThrow().setDiscordUserId(ACCOUNT + "4"));
+		var fresh = add(main, newId);
+
+		// when / then
+		assertRefused(() -> service.approve(shown(fresh), null, true, null, ACCOUNT + "4", ADMIN), "This Discord account belongs to " + other.getPsnId());
+		assertThat(stored(fresh).getStatus()).isEqualTo(RosterRequestStatus.OPEN);
+		assertThat(drivers.findByPsnId(newId)).isEmpty();
+	}
+
+	@Test
+	void givenLinkedDriverChosenForANewOne_whenApproved_thenHisAccountStaysAndADifferentOneIsRefused() {
+		// given
+		tx.executeWithoutResult(status -> drivers.findById(driver.getId()).orElseThrow().setDiscordUserId(ACCOUNT + "5"));
+		var request = add(main, newId);
+
+		// when / then
+		assertRefused(() -> service.approve(shown(request), driver.getId(), false, null, ACCOUNT + "6", ADMIN),
+				driver.getPsnId() + " has another Discord account. Change it on the driver page");
+		service.approve(shown(request), driver.getId(), false, null, "", ADMIN);
+		assertThat(drivers.findById(driver.getId()).orElseThrow().getDiscordUserId()).isEqualTo(ACCOUNT + "5");
+	}
+
+	@Test
+	void givenLinkedDriverWhoNeedsAMove_whenChosenWithAnAccount_thenNoAccountIsStoredAndTheAdminChoosesAgain() {
+		// given
+		register(driver, rival);
+		var request = add(main, newId);
+
+		// when
+		var approval = service.approve(shown(request), driver.getId(), false, null, ACCOUNT + "7", ADMIN);
+
+		// then
+		assertThat(approval.decided()).isFalse();
+		assertThat(approval.message()).endsWith(". Choose the Discord account again");
+		assertThat(drivers.findById(driver.getId()).orElseThrow().getDiscordUserId()).isNull();
+	}
+
+	@Test
 	void givenANewDriver_whenApproved_thenCreatedWithHisDisplayNameAndRegistered() {
 		// given
 		var request = request(main, RosterRequestKind.ADD, null, newId, "Test New");
@@ -147,14 +218,14 @@ class RosterDecisionServiceIT {
 		var shown = shown(request);
 
 		// when / then
-		assertRefused(() -> service.approve(shown, null, false, null, ADMIN),
+		assertRefused(() -> service.approve(shown, null, false, null, null, ADMIN),
 				"Kestrul" + id + ": choose an existing driver or create a new one");
 		assertOpen(request);
 		assertThat(drivers.findByPsnId("Kestrul" + id)).isEmpty();
 		assertNothingAnnounced();
 
 		// when
-		service.approve(shown, null, true, null, ADMIN);
+		service.approve(shown, null, true, null, null, ADMIN);
 
 		// then
 		var created = drivers.findByPsnId("Kestrul" + id).orElseThrow();
@@ -168,7 +239,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, "Kestrul" + id);
 
 		// when
-		var message = service.approve(shown(request), driver.getId(), false, null, ADMIN).message();
+		var message = service.approve(shown(request), driver.getId(), false, null, null, ADMIN).message();
 
 		// then
 		assertThat(message).isEqualTo(driver.getPsnId() + " joined the roster of " + main.getShortName());
@@ -187,7 +258,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, "Kestrul" + id);
 
 		// when
-		var message = service.approve(shown(request), driver.getId(), false, rival.getId(), ADMIN).message();
+		var message = service.approve(shown(request), driver.getId(), false, rival.getId(), null, ADMIN).message();
 
 		// then
 		var move = driver.getPsnId() + " moves from " + rival.getShortName() + " to " + main.getShortName();
@@ -199,7 +270,7 @@ class RosterDecisionServiceIT {
 		assertNothingAnnounced();
 
 		// when
-		service.approve(shown(request), null, false, rival.getId(), ADMIN);
+		service.approve(shown(request), null, false, rival.getId(), null, ADMIN);
 
 		// then
 		assertRegistered(driver.getId(), main);
@@ -216,9 +287,9 @@ class RosterDecisionServiceIT {
 		var shown = shown(request);
 
 		// when / then
-		assertRefused(() -> service.approve(shown, driver.getId(), false, rival.getId(), ADMIN), driver.getPsnId() + " already raced for "
+		assertRefused(() -> service.approve(shown, driver.getId(), false, rival.getId(), null, ADMIN), driver.getPsnId() + " already raced for "
 				+ rival.getShortName() + " this season and cannot race for another team. The only option is a guest start in the race lineup");
-		assertRefused(() -> service.approve(shown, other.getId(), false, null, ADMIN), other.getPsnId() + " is already in the roster");
+		assertRefused(() -> service.approve(shown, other.getId(), false, null, null, ADMIN), other.getPsnId() + " is already in the roster");
 		assertOpen(request);
 		assertThat(stored(request).getDriver()).isNull();
 	}
@@ -229,7 +300,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, driver);
 
 		// when / then
-		assertRefused(() -> service.approve(shown(request), other.getId(), false, null, ADMIN),
+		assertRefused(() -> service.approve(shown(request), other.getId(), false, null, null, ADMIN),
 				driver.getPsnId() + ": only a new driver can be linked to an existing one");
 		assertOpen(request);
 	}
@@ -243,8 +314,8 @@ class RosterDecisionServiceIT {
 		var refusal = "Confirm that " + driver.getPsnId() + " moves from " + rival.getShortName() + " to " + main.getShortName();
 
 		// when / then
-		assertRefused(() -> service.approve(shown, null, false, null, ADMIN), refusal);
-		assertRefused(() -> service.approve(shown, null, false, sub.getId(), ADMIN), refusal);
+		assertRefused(() -> service.approve(shown, null, false, null, null, ADMIN), refusal);
+		assertRefused(() -> service.approve(shown, null, false, sub.getId(), null, ADMIN), refusal);
 		assertThat(service.approveAll(List.of(shown), ADMIN))
 				.isEqualTo(new Outcome(0, List.of(driver.getPsnId() + ": decide this request on its own")));
 		assertOpen(request);
@@ -252,7 +323,7 @@ class RosterDecisionServiceIT {
 		assertNothingAnnounced();
 
 		// when
-		var message = service.approve(shown, null, false, rival.getId(), ADMIN).message();
+		var message = service.approve(shown, null, false, rival.getId(), null, ADMIN).message();
 
 		// then
 		assertThat(message).isEqualTo(driver.getPsnId() + " moved from " + rival.getShortName() + " to " + main.getShortName());
@@ -267,7 +338,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, driver);
 
 		// when / then
-		assertRefused(() -> service.approve(shown(request), null, false, rival.getId(), ADMIN), driver.getPsnId() + " is in the lineup of "
+		assertRefused(() -> service.approve(shown(request), null, false, rival.getId(), null, ADMIN), driver.getPsnId() + " is in the lineup of "
 				+ rival.getShortName() + " for " + race.getMatchday().getLabel() + ". Take him out there first");
 		assertOpen(request);
 	}
@@ -350,8 +421,8 @@ class RosterDecisionServiceIT {
 		// when
 		var refusal = ConcurrentAttempts.second(tx, () -> transfers.lockSeason(season.getId()), () -> {
 			try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-				var decisions = List.of(workers.submit(() -> service.approve(shown, null, false, null, ADMIN)),
-						workers.submit(() -> service.approve(shown, null, false, null, ADMIN)));
+				var decisions = List.of(workers.submit(() -> service.approve(shown, null, false, null, null, ADMIN)),
+						workers.submit(() -> service.approve(shown, null, false, null, null, ADMIN)));
 				for (var decision : decisions) decision.get(20, TimeUnit.SECONDS);
 				return null;
 			}
@@ -375,7 +446,7 @@ class RosterDecisionServiceIT {
 		var message = driver.getPsnId() + ": the situation changed, check it again";
 
 		// when / then
-		assertRefused(() -> service.approve(shown, null, false, null, ADMIN), message);
+		assertRefused(() -> service.approve(shown, null, false, null, null, ADMIN), message);
 		assertThat(service.approveAll(List.of(shown), ADMIN)).isEqualTo(new Outcome(0, List.of(message)));
 		assertOpen(request);
 		assertThat(registration(driver.getId())).get().extracting(SeasonDriver::isInRoster).isEqualTo(true);
@@ -518,7 +589,7 @@ class RosterDecisionServiceIT {
 		var message = driver.getPsnId() + ": this request is no longer open";
 
 		// when / then
-		assertRefused(() -> service.approve(shown, null, false, null, ADMIN), message);
+		assertRefused(() -> service.approve(shown, null, false, null, null, ADMIN), message);
 		assertRefused(() -> service.reject(shown, "Test reason", ADMIN), message);
 		assertRefused(() -> service.close(request, ADMIN), message);
 		assertThat(service.approveAll(List.of(shown), ADMIN)).isEqualTo(new Outcome(0, List.of(message)));
@@ -546,7 +617,7 @@ class RosterDecisionServiceIT {
 		var request = add(main, driver);
 
 		// when / then
-		assertRefused(() -> service.approve(shown(request), null, false, null, new ManagementPickActor("test-admin", "earlier:0")),
+		assertRefused(() -> service.approve(shown(request), null, false, null, null, new ManagementPickActor("test-admin", "earlier:0")),
 				"This management form was reset by a restore or application restart; reload its current version");
 		assertRefused(() -> service.reject(shown(request), "Test reason", null), "An authenticated management actor is required");
 		assertOpen(request);
@@ -581,7 +652,7 @@ class RosterDecisionServiceIT {
 	}
 
 	private String approve(UUID requestId) {
-		return service.approve(shown(requestId), null, false, null, ADMIN).message();
+		return service.approve(shown(requestId), null, false, null, null, ADMIN).message();
 	}
 
 	private Shown shown(UUID requestId) {

@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.discord.dto.Channel;
 import org.ctc.discord.dto.ChannelCreateRequest;
@@ -41,6 +42,11 @@ public class DiscordRestClient {
 	};
 	private static final ParameterizedTypeReference<List<Webhook>> WEBHOOK_LIST = new ParameterizedTypeReference<>() {
 	};
+
+	/** Discord's limit for one page of members. */
+	public static final int MEMBER_PAGE = 1000;
+
+	private static final String MEMBER_ROLE = "/guilds/{guildId}/members/{userId}/roles/{roleId}";
 
 	private final RestClient bot;
 	private final RestClient access;
@@ -148,6 +154,35 @@ public class DiscordRestClient {
     public record GuildMember(String nick, MemberUser user) {
         @Override public String toString() { return "GuildMember[opaque]"; }
     }
+    /** At most {@link #MEMBER_PAGE} members with an ID above {@code after}, by ID. Discord refuses it without the Server Members intent. */
+    public List<ListedMember> listGuildMembers(String guildId, String after) throws DiscordApiException {
+        List<ListedMember> members = execute(() -> accessRead().uri(uri -> uri.path("/guilds/{guildId}/members")
+                .queryParam("limit", MEMBER_PAGE).queryParam("after", "{after}").build(guildId, after))
+                .retrieve().body(new ParameterizedTypeReference<>() { }));
+        return members == null ? List.of() : members;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ListedMember(String nick, MemberUser user, List<String> roles) {
+        @Override public String toString() { return "ListedMember[opaque]"; }
+    }
+
+    /** The roles of a member. Unlike {@link #fetchAccessMember} it waits out a rate limit, so never call it under a lock of the database. */
+    public Set<String> fetchMemberRoleIds(String guildId, String userId) throws DiscordApiException {
+        var member = execute(() -> access.get().uri("/guilds/{guildId}/members/{userId}", guildId, userId).retrieve().body(AccessMember.class));
+        return member == null || member.roles() == null ? Set.of() : Set.copyOf(member.roles());
+    }
+
+    /** Gives the member a role; he may have it already. */
+    public void addMemberRole(String guildId, String userId, String roleId) throws DiscordApiException {
+        execute(() -> access.put().uri(MEMBER_ROLE, guildId, userId, roleId).retrieve().toBodilessEntity());
+    }
+
+    /** Takes a role from the member; he may lack it already. */
+    public void removeMemberRole(String guildId, String userId, String roleId) throws DiscordApiException {
+        execute(() -> access.delete().uri(MEMBER_ROLE, guildId, userId, roleId).retrieve().toBodilessEntity());
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record MemberUser(String id, String username, @JsonProperty("global_name") String globalName, Boolean bot) {
         @Override public String toString() { return "MemberUser[opaque]"; }

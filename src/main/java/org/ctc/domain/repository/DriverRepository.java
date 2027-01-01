@@ -15,6 +15,15 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 
 	Optional<Driver> findByPsnIdIgnoreCase(String psnId);
 
+	Optional<Driver> findByDiscordUserId(String discordUserId);
+
+	/** The stored account, also if the driver was loaded before it changed. */
+	@Query("SELECT d.discordUserId FROM Driver d WHERE d.id = :id")
+	String findDiscordUserIdById(@Param("id") UUID id);
+
+	@Query("SELECT d.discordUserId FROM Driver d WHERE d.discordUserId IS NOT NULL")
+	java.util.Set<String> findLinkedDiscordUserIds();
+
 	List<Driver> findByPsnIdIn(java.util.Collection<String> psnIds);
 
 	@Query("SELECT d FROM Driver d WHERE LOWER(d.psnId) IN :names")

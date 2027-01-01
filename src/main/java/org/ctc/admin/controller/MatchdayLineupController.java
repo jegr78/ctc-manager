@@ -9,6 +9,7 @@ import org.ctc.admin.dto.LineupApplyForm;
 import org.ctc.admin.dto.LineupCorrectionForm;
 import org.ctc.admin.dto.LineupWindowForm;
 import org.ctc.admin.service.MatchdayLineupAdminService;
+import org.ctc.discord.service.TeamRoleService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.LineupWindowKind;
 import org.springframework.stereotype.Controller;
@@ -22,6 +23,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 public class MatchdayLineupController {
     private final MatchdayLineupAdminService service;
+    private final TeamRoleService roles;
 
     @GetMapping
     public String list(@RequestParam(required = false) UUID seasonId, @RequestParam(required = false) UUID matchdayId, Model model) {
@@ -50,6 +52,7 @@ public class MatchdayLineupController {
         try {
             var warnings = service.apply(raceId, teamId, form, principal);
             redirect.addFlashAttribute("successMessage", message("Lineup applied to the race lineup. Publication remains separate.", warnings));
+            RoleFlash.add(redirect, roles.applyMoves());
             return redirect(raceId, teamId);
         } catch (BusinessRuleException rejected) {
             result.reject("apply", rejected.getMessage());

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout('Link Discord accounts', ~{::section})}">
+<body>
+<section class="admin-list driver-accounts">
+    <a th:href="@{/admin/drivers}" class="back-link">&larr; Back to Drivers</a>
+    <h1>Link Discord accounts</h1>
+    <p class="admin-list-intro text-dim">Drivers in a roster of the active season without a Discord account. The choice lists the members who have the role of the team. Nothing is stored before you save.</p>
+    <form th:unless="${page.teams.isEmpty()}" th:action="@{/admin/drivers/discord-accounts}" method="get" class="inline-form signup-season-filter">
+        <div class="form-group form-group--inline">
+            <label for="teamId">Team</label>
+            <select id="teamId" name="teamId">
+                <option th:each="team : ${page.teams}" th:value="${team.id}" th:text="|${team.label} (${team.open})|" th:selected="${team.id == page.teamId}"></option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary">Show</button>
+    </form>
+    <p th:if="${page.problem != null}" class="alert alert-warning" role="status" th:text="${page.problem}"></p>
+    <p th:if="${page.problem == null and page.rows.isEmpty()}" class="empty-state empty-state--compact">Every driver has an account or is marked as not on Discord.</p>
+    <form th:unless="${page.rows.isEmpty()}" th:action="@{/admin/drivers/discord-accounts}" method="post" class="card admin-list-card">
+        <input type="hidden" name="teamId" th:value="${page.teamId}">
+        <div th:each="row : ${page.rows}" class="account-row" th:data-driver="${row.driverId}" th:with="refusal=${refusals != null ? refusals[row.driverId.toString()] : null}">
+            <div class="account-driver">
+                <a class="detail-link" th:href="@{/admin/drivers/{id}/edit(id=${row.driverId})}" th:text="${row.psnId}"></a>
+                <span class="text-dim" th:unless="${row.nickname == row.psnId}" th:text="${row.nickname}"></span>
+            </div>
+            <div class="form-group" th:if="${page.selectable()}">
+                <label class="sr-only" th:for="|account-${row.driverId}|" th:text="|Discord account of ${row.psnId}|"></label>
+                <select th:id="|account-${row.driverId}|" th:name="|accounts[${row.driverId}]|" th:aria-describedby="|account-hint-${row.driverId}|">
+                    <option value="">Choose a member</option>
+                    <option value="none">Not on Discord</option>
+                    <optgroup th:unless="${row.similar.isEmpty()}" label="Similar names">
+                        <option th:each="member : ${row.similar}" th:value="${member.value}" th:text="${member.label}" th:selected="${member.value == row.suggested}"></option>
+                    </optgroup>
+                    <optgroup th:unless="${row.others.isEmpty()}" label="Other members of the team">
+                        <option th:each="member : ${row.others}" th:value="${member.value}" th:text="${member.label}"></option>
+                    </optgroup>
+                </select>
+                <small th:id="|account-hint-${row.driverId}|" class="form-hint" th:text="${row.suggested != null ? 'Suggested by name. Check it' : ''}"></small>
+            </div>
+            <p th:if="${refusal != null}" class="field-error" role="alert" th:text="${refusal}"></p>
+        </div>
+        <div th:if="${page.selectable()}" class="entity-editor-actions">
+            <span class="text-dim">A member without the team's role is missing here. Link him on the page of the driver.</span>
+            <button type="submit" class="btn btn-primary">Save accounts</button>
+        </div>
+    </form>
+</section>
+</body>
+</html>

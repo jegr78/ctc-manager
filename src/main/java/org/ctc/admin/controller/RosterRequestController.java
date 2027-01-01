@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.ctc.admin.dto.RosterDecisionForm;
 import org.ctc.admin.dto.RosterRequestFilter;
 import org.ctc.admin.service.RosterRequestAdminService;
+import org.ctc.discord.service.TeamRoleService;
 import org.ctc.domain.exception.BusinessRuleException;
 import org.ctc.domain.model.Season;
 import org.ctc.domain.service.SeasonManagementService;
@@ -27,6 +28,7 @@ public class RosterRequestController {
 
 	private final RosterRequestAdminService service;
 	private final SeasonManagementService seasons;
+	private final TeamRoleService roles;
 
 	/** Without a season in the address the page opens with the active one. */
 	@GetMapping(params = "!seasonId")
@@ -50,6 +52,9 @@ public class RosterRequestController {
 			if (!outcome.notes().isEmpty()) redirect.addFlashAttribute("warningMessage", "Not approved: " + String.join("; ", outcome.notes()) + ".");
 		} catch (BusinessRuleException refused) {
 			redirect.addFlashAttribute("errorMessage", refused.getMessage());
+		} finally {
+			// An error can come after some requests were approved.
+			RoleFlash.add(redirect, roles.applyMoves());
 		}
 		return redirect(filter, redirect);
 	}
@@ -60,6 +65,7 @@ public class RosterRequestController {
 		return decide(id, form, filter, () -> {
 			var approval = service.approve(id, form, principal);
 			redirect.addFlashAttribute(approval.decided() ? "successMessage" : "warningMessage", approval.message());
+			RoleFlash.add(redirect, roles.applyMoves());
 		}, model, redirect);
 	}
 
@@ -94,6 +100,7 @@ public class RosterRequestController {
 		model.addAttribute("seasons", seasons.findAllNewestFirst());
 		model.addAttribute("page", overview);
 		model.addAttribute("managers", service.managers(overview));
+		model.addAttribute("accountFields", service.accountFields(overview));
 		return "admin/roster-requests";
 	}
 

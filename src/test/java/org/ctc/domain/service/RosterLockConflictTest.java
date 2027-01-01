@@ -79,12 +79,12 @@ class RosterLockConflictTest {
 		when(requests.findById(request.getId())).thenReturn(Optional.of(request));
 		when(requests.findWithDriverById(request.getId())).thenReturn(Optional.of(request));
 		var service = new RosterDecisionService(writes, mock(PickSessionEpoch.class), transfers, mock(RosterAssessor.class), mock(RosterService.class),
-				mock(DriverService.class), mock(DriverMatchingService.class), requests, mock(DriverRepository.class), mock(SeasonDriverRepository.class),
+				mock(DriverAccountService.class), mock(DriverService.class), mock(DriverMatchingService.class), requests, mock(DriverRepository.class), mock(SeasonDriverRepository.class),
 				mock(EntityManager.class), mock(ApplicationEventPublisher.class), Clock.systemUTC());
 		var shown = new Shown(request.getId(), "token");
 
 		// when / then
-		assertRefused(() -> service.approve(shown, null, false, null, ADMIN));
+		assertRefused(() -> service.approve(shown, null, false, null, null, ADMIN));
 		assertRefused(() -> service.reject(shown, "Test reason", ADMIN));
 		assertRefused(() -> service.close(request.getId(), ADMIN));
 		assertThat(service.approveAll(List.of(shown), ADMIN)).isEqualTo(new Outcome(0, List.of("Test_Kestrel: " + MESSAGE)));

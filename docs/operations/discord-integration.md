@@ -9,7 +9,7 @@ The order of the whole setup, the slash commands and daily use are on the wiki p
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and choose **New Application**. Use a separate application for tests, so that a test never runs with the production token.
 2. Copy the **Application ID** from **General Information**. The app needs it to register the slash commands.
 3. Open **Bot**, set name and avatar, and choose **Reset Token**. Discord shows the token once. Store it in a password manager.
-4. Leave the three privileged intents off: Presence, Server Members and Message Content.
+4. Switch on **Server Members Intent**. Discord gives out the member list only with it, and the app fills in the accounts of drivers from that list. Leave Presence and Message Content off.
 
 ## Bot permissions
 
@@ -22,7 +22,7 @@ Open **OAuth2 → URL Generator**. Choose the scopes `bot` and `applications.com
 | Manage Webhooks | The webhook of each match channel, and **Create webhook** in **Discord Config** |
 | Create Public Threads, Send Messages in Threads | Incident threads |
 | Manage Threads | Reopen archived threads |
-| Manage Roles | Give stewards access to a match channel after the reporting deadline |
+| Manage Roles | Give and remove team roles with the roster, give stewards access to a match channel after the reporting deadline |
 | Use Application Commands, Add Reactions, Use External Emojis, Use External Stickers | Allowed for both teams in a new match channel |
 | Manage Messages, Create Invite, Mention Everyone | Denied for both teams in a new match channel |
 
@@ -46,7 +46,7 @@ Repeat this for every new team. If the bot loses the access later, these command
 
 1. Open the generated URL in a browser. You need **Manage Server** on the server.
 2. Choose the server, check the permissions and choose **Authorize**.
-3. On community servers, move the bot role above the roles that Discord's onboarding created.
+3. Move the bot role above all team roles under **Server Settings → Roles**, on community servers also above the roles that Discord's onboarding created. A bot changes only roles below its own.
 
 The bot appears offline in the member list until a slash command switch is on.
 
@@ -156,6 +156,27 @@ Team managers send changes to their roster with `/roster` in their private team 
 6. Check it with one team: a manager opens `/roster` in the team channel and sends a change. The notice arrives in the channel of step 3. Reject the request under **Roster requests** with a reason, and the bot posts it in the team channel.
 
 The notice to management holds the team, the season, the number of changes and of open requests, and no driver. A notice is sent once. If Discord refuses it, the log contains `The notice for roster batch <id> was not sent` or `The notice for roster requests [<ids>] was not sent`. The request and the decision stay, and `/roster` shows rejections for 14 days. A decided request gets no message in a channel that no longer belongs to its team.
+
+#### Team roles of drivers
+
+A driver with a linked Discord account gets the role of the team when a request, the driver page or an applied lineup puts him into a roster of the active season. The role goes when he leaves the roster, and a move swaps it. Imports, restores and activating a season change no roles.
+
+1. Check that the team has its role on the team page and that the bot role is above it.
+2. Open **Drivers → Link Discord accounts** and choose a team. The selects list the members who have a role of the team. A name that fits exactly one member is filled in.
+3. Check the choices, set **Not on Discord** where it applies and save. Link a member without the team role on the page of the driver.
+4. New drivers are linked when you approve their request. **Approve selected** links no accounts.
+
+A member with the Team Manager role, or listed among the people of the team in the season, keeps the team role when he leaves the roster. The page says so.
+
+| Message after a decision | What to do |
+|---|---|
+| "The bot may not change the Discord role of ..." | Check **Manage Roles** and move the bot role above the team role |
+| "The Discord role of ... was not changed. Change it in Discord." | Discord did not answer or integrations are off. The decision stands. Change the role by hand, or use **Give team role** on the page of the driver |
+| "The Discord account of ... is not on the server." | The person left. Clear the account or link the new one |
+| "... is also a management or staff role. It was not changed." | Choose a role of its own for the team |
+| "Discord does not show the member list. Switch on \"Server Members Intent\" ..." | Switch it on in the Developer Portal under **Bot** |
+
+#### Answers of /roster
 
 | Answer of the bot | What to do |
 |---|---|

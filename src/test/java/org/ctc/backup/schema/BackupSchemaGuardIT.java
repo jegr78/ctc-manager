@@ -29,8 +29,8 @@ class BackupSchemaGuardIT {
     void givenBackupSchema_whenInspected_thenSchemaVersionMatchesTheWireContract() {
         // when / then
         assertThat(BackupSchema.SCHEMA_VERSION)
-                .as("BackupSchema.SCHEMA_VERSION changed from 44; this is a wire contract bump")
-                .isEqualTo(44);
+                .as("BackupSchema.SCHEMA_VERSION changed from 45; this is a wire contract bump")
+                .isEqualTo(45);
     }
 
     @Test

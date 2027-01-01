@@ -63,6 +63,8 @@ class DriverRestorerTest {
                   "psnId": "PSN_TEST_01",
                   "nickname": "TestDriver",
                   "active": true,
+                  "discordUserId": "123456789012345678",
+                  "notOnDiscord": false,
                   "createdAt": "2024-01-01T00:00:00",
                   "updatedAt": "2024-01-15T10:00:00"
                 }
@@ -81,7 +83,7 @@ class DriverRestorerTest {
 
         String sql = sqlCaptor.getValue();
         assertThat(sql).matches("^INSERT INTO drivers \\([^)]+\\) VALUES \\(\\?(, \\?)+\\)$");
-        assertThat(sql).contains("id", "psn_id", "nickname", "active", "created_at", "updated_at");
+        assertThat(sql).contains("id", "psn_id", "nickname", "active", "discord_user_id", "not_on_discord", "created_at", "updated_at");
 
         setterCaptor.getValue().setValues(preparedStatement, row);
 
@@ -89,9 +91,11 @@ class DriverRestorerTest {
         verify(preparedStatement).setString(2, "PSN_TEST_01");
         verify(preparedStatement).setString(3, "TestDriver");
         verify(preparedStatement).setBoolean(4, true);
-        verify(preparedStatement).setObject(5,
+        verify(preparedStatement).setString(5, "123456789012345678");
+        verify(preparedStatement).setBoolean(6, false);
+        verify(preparedStatement).setObject(7,
                 LocalDateTime.parse("2024-01-01T00:00:00"));
-        verify(preparedStatement).setObject(6,
+        verify(preparedStatement).setObject(8,
                 LocalDateTime.parse("2024-01-15T10:00:00"));
     }
 }

@@ -146,7 +146,7 @@ public class BackupImportService {
      * {@code SUPPORTED_SCHEMA_VERSIONS.toString()}, where {@code Set.of(1, 2)} produces
      * a hash-randomised order that breaks message-matching assertions.
      */
-    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44));
+    static final Set<Integer> SUPPORTED_SCHEMA_VERSIONS = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45));
 
     /** Tables an older schema version never exported; they may be absent when the manifest announces no rows. */
     static final Set<String> INCIDENT_TABLES = Set.of("incident_match_contexts", "incident_report_windows", "incident_reports", "incident_report_revisions", "incident_report_events", "incident_deliveries", "incident_thread_publications", "incident_rulings", "incident_ruling_revisions", "incident_ruling_publications");
@@ -918,6 +918,7 @@ public class BackupImportService {
         row = org.ctc.backup.schema.HomeSideArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.BroadcastArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.RosterStateArchive.normalize(version, table, row);
+        row = org.ctc.backup.schema.DriverAccountArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.PickWindowArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.TrackEnvironmentArchive.normalize(version, table, row);
         row = org.ctc.backup.schema.RaceStartArchive.normalize(version, table, row);
@@ -1001,6 +1002,7 @@ public class BackupImportService {
         var recordedIncidentValidator = new org.ctc.backup.schema.RecordedIncidentBackupValidator(manifest.schemaVersion());
         var communityLinkValidator = new org.ctc.backup.schema.CommunityLinkBackupValidator(manifest.schemaVersion());
         var rosterRequestValidator = new org.ctc.backup.schema.RosterRequestBackupValidator(manifest.schemaVersion());
+        var driverAccountValidator = new org.ctc.backup.schema.DriverAccountBackupValidator(manifest.schemaVersion());
         Map<String, Long> counts = new LinkedHashMap<>();
         long[] inflatedBytes = {0L};
         try (ZipFile zf = new ZipFile(staged.toFile())) {
@@ -1032,6 +1034,7 @@ public class BackupImportService {
                         recordedIncidentValidator.accept(ref.tableName(), row);
                         communityLinkValidator.accept(ref.tableName(), row);
                         rosterRequestValidator.accept(ref.tableName(), row);
+                        driverAccountValidator.accept(ref.tableName(), row);
                     }));
                 }
             }

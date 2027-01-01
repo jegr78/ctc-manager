@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{admin/layout :: layout('Roster requests', ~{::section})}">
 <body>
-<section class="admin-list roster-requests">
+<section class="admin-list roster-requests" th:data-member-search-url="@{/admin/signups/members}">
     <div class="toolbar"><h1>Roster requests</h1></div>
     <p class="admin-list-intro text-dim">Changes that team managers sent with /roster. Nothing changes until you approve it.</p>
     <form th:action="@{/admin/roster-requests}" method="get" class="inline-form signup-season-filter">
@@ -41,6 +41,8 @@
                     <p th:unless="${item.collective()}"><strong th:text="${item.title}"></strong></p>
                     <p th:if="${item.displayName != null}" th:text="|Display name: ${item.displayName}|"></p>
                     <p th:text="${item.now.text}"></p>
+                    <p th:if="${item.account != null and item.loses == null}" th:text="|Discord account: ${managers.account(item.account)}|"></p>
+                    <p th:if="${item.loses != null}" th:text="${item.account == null ? 'No Discord account linked. Check the role in Discord' : 'Removes the Discord role of ' + item.loses + ' from ' + managers.account(item.account)}"></p>
                     <p class="text-dim">Sent <span th:data-utc-time="${item.sentAt}" th:text="${#temporals.format(item.sentAt, 'dd.MM.yyyy HH:mm', 'UTC') + ' UTC'}"></span> by <span th:text="${managers.name(item.sentBy)}"></span></p>
                 </div>
                 <form method="post" th:action="@{/admin/roster-requests/{id}/{decision}(id=${item.id},decision=${item.done() ? 'close' : 'approve'})}">
@@ -65,6 +67,7 @@
                         <small th:id="|choice-hint-${item.id}|" class="form-hint">A link cannot be taken back. After a wrong one the request can only be rejected.</small>
                     </div>
                     <label th:if="${item.move()}" class="pick-check-option" th:for="|move-${item.id}|"><input type="checkbox" th:id="|move-${item.id}|" name="movedFrom" th:value="${item.now.from}" required><span th:text="|${item.now.text}. Both teams agreed|"></span></label>
+                    <th:block th:if="${item.accountField()}" th:with="field=${accountFields.get(item.id)}, fieldId=|account-${item.id}|, fieldValue=${field.value}, fieldHint=${field.hint}"><th:block th:replace="~{admin/fragments/member-search :: field}"></th:block></th:block>
                     <div th:unless="${item.done()}" class="form-group">
                         <label th:for="|reason-${item.id}|">Reason for a rejection</label>
                         <input type="text" th:id="|reason-${item.id}|" name="reason" th:value="${item.form.reason}" maxlength="300" autocomplete="off" placeholder="The team reads it">
@@ -81,7 +84,7 @@
     <form th:if="${page.selectable()}" id="approve-selected" th:action="@{/admin/roster-requests/approve-selected}" method="post" class="entity-editor-actions">
         <input type="hidden" th:each="field : ${page.filter.parameters()}" th:name="${field.key}" th:value="${field.value}">
         <input type="hidden" name="generation" th:value="${page.generation}">
-        <span class="text-dim">Approves every ticked request on its own and creates new drivers. The others stay open.</span>
+        <span class="text-dim">Approves every ticked request on its own and creates new drivers. The others stay open. Discord accounts filled in above are linked only by Approve.</span>
         <button type="submit" class="btn btn-primary">Approve selected</button>
     </form>
 
@@ -112,6 +115,7 @@
             </div>
         </div>
     </div>
+    <script defer th:src="@{/admin/js/member-search.js}"></script>
 </section>
 </body>
 </html>
