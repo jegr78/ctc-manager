@@ -332,6 +332,127 @@ class DiscordAccountPagesIT {
         verify(discord).addMemberRole(GUILD, account, ROLE);
     }
 
+    @Test
+    void givenDriversOfATeam_whenOpeningTheLinkPage_thenOffersItsMembersWithTheSuggestionSelected() throws Exception {
+        // given
+        assign();
+        var odd = register("Odd" + id);
+        var marked = register("Mark" + id);
+        accounts.markNotOnDiscord(marked.getId(), true);
+        members(member("1".repeat(18), "zebra", ROLE), member(account, "falken" + id, ROLE), member("2".repeat(18), "stranger"));
+
+        // when
+        var page = page("/admin/drivers/discord-accounts");
+
+        // then
+        assertThat(page.select("#teamId option[selected]").text()).isEqualTo(main.getShortName() + " (2)");
+        assertThat(page.select(".account-row").eachAttr("data-driver")).containsExactlyInAnyOrder(driver.getId().toString(), odd.getId().toString());
+        var suggested = page.selectFirst("[data-driver=" + driver.getId() + "]");
+        assertThat(suggested.select("option[selected]").val()).isEqualTo(account);
+        assertThat(suggested.text()).contains("Suggested by name");
+        assertThat(suggested.select("optgroup[label=Similar names] option").eachAttr("value")).containsExactly(account);
+        var other = page.selectFirst("[data-driver=" + odd.getId() + "]");
+        assertThat(other.select("option[selected]")).isEmpty();
+        assertThat(other.select("option").eachText()).containsExactly("Choose a member", "Not on Discord", "falken" + id, "zebra");
+    }
+
+    @Test
+    void givenChosenMembers_whenSaving_thenLinksMarksAndLeavesTheRest() throws Exception {
+        // given
+        assign();
+        var odd = register("Odd" + id);
+        var open = register("Open" + id);
+
+        // when
+        var messages = send(post("/admin/drivers/discord-accounts").param("teamId", main.getId().toString())
+                .param("accounts[" + driver.getId() + "]", account).param("accounts[" + odd.getId() + "]", "none").param("accounts[" + open.getId() + "]", ""));
+
+        // then
+        assertThat(messages.get("successMessage")).isEqualTo("Linked 1 driver. Marked 1 as not on Discord");
+        assertThat(stored().getDiscordUserId()).isEqualTo(account);
+        assertThat(drivers.findById(odd.getId()).orElseThrow().isNotOnDiscord()).isTrue();
+        assertThat(drivers.findById(open.getId()).orElseThrow().getDiscordUserId()).isNull();
+        verify(discord, never().description("he has the role already")).addMemberRole(any(), any(), any());
+    }
+
+    @Test
+    void givenMemberWithoutTheRole_whenSaving_thenHeGetsIt() throws Exception {
+        assign();
+        members(member(account, "falken" + id));
+
+        var messages = send(post("/admin/drivers/discord-accounts").param("teamId", main.getId().toString()).param("accounts[" + driver.getId() + "]", account));
+
+        verify(discord).addMemberRole(GUILD, account, ROLE);
+        assertThat(messages.get("successMessage")).isEqualTo("Linked 1 driver. " + driver.getPsnId() + " has the Discord role of " + main.getShortName());
+    }
+
+    @Test
+    void givenOneMemberForTwoDrivers_whenSaving_thenTheSecondRowStaysWithItsReason() throws Exception {
+        // given
+        assign();
+        var second = register("Second" + id);
+        accounts.change(driver.getId(), account, null);
+        var third = register("Third" + id);
+
+        // when
+        var result = mvc.perform(post("/admin/drivers/discord-accounts").param("teamId", main.getId().toString())
+                .param("accounts[" + second.getId() + "]", account).param("accounts[" + third.getId() + "]", "4".repeat(18))).andReturn();
+
+        // then
+        assertThat(drivers.findById(third.getId()).orElseThrow().getDiscordUserId()).as("one refusal stops nobody else").isEqualTo("4".repeat(18));
+        var page = Jsoup.parse(mvc.perform(get("/admin/drivers/discord-accounts").param("teamId", main.getId().toString()).flashAttrs(result.getFlashMap()))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(page.select("[data-driver=" + second.getId() + "] .field-error").text()).isEqualTo("This Discord account belongs to " + driver.getPsnId());
+    }
+
+    @Test
+    void givenDriverOfAnotherTeam_whenSaving_thenRefused() throws Exception {
+        driverService.assignToSeason(driver.getId(), season.getId(), rival.getId(), false);
+
+        var messages = send(post("/admin/drivers/discord-accounts").param("teamId", main.getId().toString()).param("accounts[" + driver.getId() + "]", account));
+
+        assertThat(messages.get("warningMessage")).isEqualTo(driver.getPsnId() + " is not open for this team. Reload the page");
+        assertThat(stored().getDiscordUserId()).isNull();
+    }
+
+    @Test
+    void givenDiscordStopsAnswering_whenSavingATeam_thenAllLinksStayAfterOneCall() throws Exception {
+        // given
+        assign();
+        var second = register("Second" + id);
+        members();
+        doThrow(new DiscordTransientException("slow", null)).when(discord).addMemberRole(any(), any(), any());
+
+        // when
+        var messages = send(post("/admin/drivers/discord-accounts").param("teamId", main.getId().toString())
+                .param("accounts[" + driver.getId() + "]", account).param("accounts[" + second.getId() + "]", "5".repeat(18)));
+
+        // then
+        verify(discord).addMemberRole(any(), any(), any());
+        assertThat(messages.get("successMessage")).isEqualTo("Linked 2 drivers");
+        assertThat(messages.get("warningMessage").toString()).contains(driver.getPsnId(), second.getPsnId());
+    }
+
+    @Test
+    void givenNoMemberListOrNoSeason_whenOpeningTheLinkPage_thenItSaysWhy() throws Exception {
+        assign();
+        doThrow(new DiscordAuthException("no", null, true)).when(discord).listGuildMembers(any(), any());
+
+        var page = page("/admin/drivers/discord-accounts");
+        assertThat(page.text()).contains("Switch on \"Server Members Intent\"");
+        assertThat(page.select(".account-row a").eachText()).containsExactly(driver.getPsnId());
+        assertThat(page.select(".account-row select")).isEmpty();
+
+        jdbc.update("update seasons set active = false");
+        assertThat(page("/admin/drivers/discord-accounts").text()).contains("There is no active season");
+    }
+
+    private Driver register(String psnId) {
+        var created = helper.createDriver(psnId, psnId);
+        driverService.assignToSeason(created.getId(), season.getId(), main.getId(), false);
+        return created;
+    }
+
     private UUID request(RosterRequestKind kind, Driver who, String psnId) {
         var request = new RosterRequest();
         request.setSeason(season);

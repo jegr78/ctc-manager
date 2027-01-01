@@ -5,6 +5,7 @@ import static org.springframework.util.StringUtils.hasText;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -115,6 +116,11 @@ public class TeamRoleService {
     /** Gives the driver the role of his team in the active season. */
     public RoleReport give(UUID driverId) {
         return relink(driverId, null);
+    }
+
+    /** {@link #give(UUID)} for several drivers in one run, which ends at the first failure that would hit the others too. */
+    public RoleReport give(Collection<UUID> driverIds) {
+        return run(() -> driverIds.stream().flatMap(driverId -> afterRelink(driverId, null).stream()).toList());
     }
 
     private List<Step> afterMove(RosterMoved move) {

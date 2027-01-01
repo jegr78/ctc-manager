@@ -3259,3 +3259,16 @@ table.race-summary-table { min-width: 1040px; }
     .roster-decided td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-dim); }
     .roster-decided td:first-child, .roster-decided td:last-child { grid-column: span 2; }
 }
+
+.member-account { margin-bottom: 12px; }
+.member-account > .form-group { max-width: 360px; margin-bottom: 8px; }
+.member-account input { width: 100%; min-height: 44px; }
+.account-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.account-row .form-group { margin: 0; min-width: 0; }
+.account-row select { width: 100%; min-height: 44px; }
+.account-driver { min-width: 0; overflow-wrap: anywhere; }
+.account-driver .text-dim { display: block; }
+
+@media (max-width: 700px) {
+    .account-row { grid-template-columns: minmax(0, 1fr); }
+}
