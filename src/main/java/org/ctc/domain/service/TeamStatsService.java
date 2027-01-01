@@ -97,6 +97,14 @@ public class TeamStatsService {
         return period.alltime() ? alltime(team, period, finalPlaces(period)) : season(team, period);
     }
 
+    /** The team a name option means, a sub-team as itself although its alltime figures are those of the parent. */
+    public TeamRef identify(String nameOption) {
+        var team = resolve(nameOption, ids(seasons.counted()));
+        return new TeamRef(team.getId(), team.getName());
+    }
+
+    public record TeamRef(UUID id, String name) { }
+
     public boolean exists(UUID teamId) { return teams.existsById(teamId); }
 
     /** Teams on a regular-season roster of the scoped seasons, plus their parents outside a season scope, matching the query. */
@@ -110,8 +118,7 @@ public class TeamStatsService {
     private List<StatsCandidates.Candidate> candidates(UUID season) {
         return rostered(season != null ? List.of(season) : ids(seasons.counted()), season == null).stream()
                 .sorted(Comparator.comparing(Team::getName, String.CASE_INSENSITIVE_ORDER).thenComparing(Team::getId))
-                .map(team -> new StatsCandidates.Candidate(team.getId(), team.getName() + " (" + team.getShortName() + ")",
-                        List.of(team.getName(), team.getShortName())))
+                .map(StatsCandidates.Candidate::of)
                 .toList();
     }
 

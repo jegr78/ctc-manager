@@ -1,5 +1,6 @@
 """Discord stand-in of the matchday simulation: the REST routes CTC calls, the interaction bridge and the view."""
 
+import base64
 import argparse
 import copy
 import datetime
@@ -195,15 +196,19 @@ class Handler(BaseHTTPRequestHandler):
     def host_url():
         return PUBLIC_URL["value"]
 
-    def store_attachments(self):
+    def store_attachments(self, files=None):
         stored = []
-        for filename, content_type, data in self.files:
+        for filename, content_type, data in self.files if files is None else files:
             attachment_id = STATE.snowflake()
             STATE.attachments[attachment_id] = (filename, content_type, data)
             stored.append({"id": attachment_id, "filename": filename, "size": len(data), "content_type": content_type,
                            "url": "%s/attachments/%s/%s" % (self.host_url(), attachment_id,
                                                             urllib.parse.quote(filename))})
         return stored
+
+    def message_image(self, message):
+        image = (message or {}).get("image")
+        return self.store_attachments([(image["name"], "image/png", base64.b64decode(image["bytes"]))] if image else [])
 
     def body_value(self, key, default=None):
         return (self.body or {}).get(key, default) if isinstance(self.body, dict) else default
@@ -545,7 +550,8 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.add_message(channel["id"], "This interaction failed", ephemeral_for=member["id"])
             if reply["type"] == "private":
                 content, embeds, components = discord_message(reply["message"])
-                STATE.add_message(channel["id"], content, embeds, None, components, ephemeral_for=member["id"])
+                STATE.add_message(channel["id"], content, embeds, self.message_image(reply["message"]), components,
+                                  ephemeral_for=member["id"])
         return 200, reply
 
     def followup(self, interaction_id):
@@ -553,9 +559,10 @@ class Handler(BaseHTTPRequestHandler):
         if record is None:
             raise Problem(404, "Unknown Interaction", 10062)
         content, embeds, components = discord_message(self.body_value("message"))
+        attachments = self.message_image(self.body_value("message"))
         with STATE.lock:
             if self.body_value("visibility") == "channel":
-                STATE.add_message(record["channel"], content, embeds, None, components)
+                STATE.add_message(record["channel"], content, embeds, attachments, components)
                 return 204, None
             target = None
             if self.body_value("replaces") and record["source"]:
@@ -567,9 +574,11 @@ class Handler(BaseHTTPRequestHandler):
                 target = STATE.find_message(record["placeholder"])
                 record["placeholder"] = None
             if target is None:
-                STATE.add_message(record["channel"], content, embeds, None, components, ephemeral_for=record["user"])
+                STATE.add_message(record["channel"], content, embeds, attachments, components,
+                                  ephemeral_for=record["user"])
             else:
-                target.update({"content": content, "embeds": embeds, "components": components})
+                target.update({"content": content, "embeds": embeds, "attachments": attachments,
+                               "components": components})
         return 204, None
 
     def drop_placeholder(self, record):

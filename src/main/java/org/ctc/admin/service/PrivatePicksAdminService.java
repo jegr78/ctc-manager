@@ -133,6 +133,15 @@ public class PrivatePicksAdminService {
         }
     }
 
+    public void registerTeamCardCommand() {
+        var config = registrable();
+        try {
+            discord.registerTeamCardGuildCommand(config.getBotApplicationId(), config.getGuildId());
+        } catch (DiscordApiException | RuntimeException unavailable) {
+            throw new BusinessRuleException("The team card command could not be registered. Retry when Discord is available.");
+        }
+    }
+
     private DiscordGlobalConfig registrable() {
         var config = configured();
         if (!snowflake(config.getBotApplicationId()) || !config.getBotApplicationId().equals(currentBot().id())) {

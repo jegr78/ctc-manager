@@ -76,7 +76,8 @@ public final class SandboxedHtmlRenderer {
 		}
 	}
 
-	private static void replace(Path file, byte[] png) throws IOException {
+	/** Swaps the file in one step, so a reader gets the old or the new picture, never a part. */
+	static void replace(Path file, byte[] png) throws IOException {
 		Path temporary = file.resolveSibling("." + file.getFileName() + "-" + UUID.randomUUID() + ".tmp");
 		try {
 			Files.write(temporary, png);

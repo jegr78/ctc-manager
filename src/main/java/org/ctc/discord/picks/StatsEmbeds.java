@@ -1,13 +1,20 @@
 package org.ctc.discord.picks;
 
+import static org.ctc.domain.stats.StatsFormat.count;
+import static org.ctc.domain.stats.StatsFormat.decimal;
+
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Locale;
+import org.ctc.admin.service.StoredTeamCards;
 import org.ctc.domain.stats.DriverStats;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.TeamStats;
 
 /** Renders stats figures as Discord embeds with escaped names. */
 final class StatsEmbeds {
+    private static final DateTimeFormatter CARD_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
     private StatsEmbeds() { }
 
     static PickGatewayMessage.Embed driver(DriverStats stats, String url) {
@@ -60,20 +67,14 @@ final class StatsEmbeds {
         return new PickGatewayMessage.Embed(PickInteractionViews.escape(stats.name()), url, scope(stats.period()), fields, null);
     }
 
+    /** Names date and season of the card, because its figures are those of its last generation. */
+    static PickGatewayMessage.Embed withCard(PickGatewayMessage.Embed embed, StoredTeamCards.StoredCard card) {
+        return new PickGatewayMessage.Embed(embed.title(), embed.url(), embed.description(), embed.fields(),
+                "Card of " + CARD_DATE.format(card.generatedOn()) + " · " + card.seasonTitle());
+    }
+
     static String scope(StatsPeriod period) {
         if (period.fallback()) return "Alltime · no season is active";
         return PickInteractionViews.escape(period.title());
-    }
-
-    private static String count(int value, String noun) {
-        return count(value, noun, noun + "s");
-    }
-
-    private static String count(int value, String noun, String plural) {
-        return value + " " + (value == 1 ? noun : plural);
-    }
-
-    private static String decimal(double value) {
-        return String.format(Locale.ROOT, "%.1f", value);
     }
 }

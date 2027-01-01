@@ -68,7 +68,7 @@
     </div>
     <div class="card">
         <h2>Register the Discord commands</h2>
-        <p class="text-dim mb-md">Register the commands for the saved guild after configuring the bot and server. Each button updates its own command only. /picks, /lineup and /roster use the channel bindings above. /incidents works in the match channels once reporting is open for the match. /stats is public in every channel and needs no binding.</p>
+        <p class="text-dim mb-md">Register the commands for the saved guild after configuring the bot and server. Each button updates its own command only. /picks, /lineup and /roster use the channel bindings above. /incidents works in the match channels once reporting is open for the match. /stats and /teamcard are public in every channel and need no binding.</p>
         <div class="actions">
             <form th:action="@{/admin/discord-config/picks/register-command}" method="post">
                 <button type="submit" class="btn btn-secondary" th:disabled="${!setup.registrationReady}">Register /picks for this guild</button>
@@ -84,6 +84,9 @@
             </form>
             <form th:action="@{/admin/discord-config/picks/register-stats-command}" method="post">
                 <button type="submit" class="btn btn-secondary" th:disabled="${!setup.registrationReady}">Register /stats for this guild</button>
+            </form>
+            <form th:action="@{/admin/discord-config/picks/register-teamcard-command}" method="post">
+                <button type="submit" class="btn btn-secondary" th:disabled="${!setup.registrationReady}">Register /teamcard for this guild</button>
             </form>
         </div>
     </div>

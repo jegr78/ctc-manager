@@ -246,13 +246,13 @@ public class TeamCardService implements TemplateManageable {
 	public String generateCard(SeasonTeam seasonTeam) throws IOException {
 		String html = currentCardHtml(seasonTeam);
 
-		Path outputFile = uploadDir.resolve(getCardStoragePath(seasonTeam));
+		Path outputFile = cardFile(seasonTeam);
 		// NP: uploadDir is an absolute configured path; storagePath is always non-empty —
 		// outputFile is never a root path, so getParent() is guaranteed non-null.
 		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
 		Files.createDirectories(outputFile.getParent());
 
-		Files.write(outputFile, rendered(html));
+		SandboxedHtmlRenderer.replace(outputFile, rendered(html));
 
 		log.info("Generated team card: {}", outputFile);
 		return getCardPath(seasonTeam);
@@ -311,7 +311,11 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	public boolean cardExists(SeasonTeam seasonTeam) {
-		return Files.exists(uploadDir.resolve(getCardStoragePath(seasonTeam)));
+		return Files.exists(cardFile(seasonTeam));
+	}
+
+	Path cardFile(SeasonTeam seasonTeam) {
+		return uploadDir.resolve(getCardStoragePath(seasonTeam));
 	}
 
 	private String getCardStoragePath(SeasonTeam seasonTeam) {

@@ -82,6 +82,17 @@ public class PrivatePicksController {
         return REDIRECT;
     }
 
+    @PostMapping("/register-teamcard-command")
+    public String registerTeamCard(RedirectAttributes redirect) {
+        try {
+            service.registerTeamCardCommand();
+            redirect.addFlashAttribute("successMessage", "Team card command registered for the configured server.");
+        } catch (BusinessRuleException failure) {
+            redirect.addFlashAttribute("errorMessage", failure.getMessage());
+        }
+        return REDIRECT;
+    }
+
     @PostMapping("/register-roster-command")
     public String registerRoster(RedirectAttributes redirect) {
         try {

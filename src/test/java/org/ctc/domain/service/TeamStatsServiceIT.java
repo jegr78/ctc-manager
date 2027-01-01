@@ -44,6 +44,9 @@ class TeamStatsServiceIT {
     @Autowired TransactionTemplate tx;
     @Autowired TeamStatsService service;
     @Autowired StatsSeasonService seasonService;
+    @Autowired org.ctc.admin.service.StoredTeamCards storedCards;
+    @Autowired org.ctc.admin.service.TeamCardService teamCards;
+    @org.springframework.beans.factory.annotation.Value("${app.upload-dir:uploads}") String uploadDir;
     @Autowired StandingsService standings;
     @Autowired SeasonPhaseService phases;
     @Autowired SeasonRepository seasons;
@@ -298,6 +301,35 @@ class TeamStatsServiceIT {
         assertThat(alltime).extracting(org.ctc.domain.stats.StatsChoice::label)
                 .contains(fixture.homeTeam().getName() + " (" + fixture.homeTeam().getShortName() + ")");
         assertThat(stats.rank()).isEqualTo(3);
+    }
+
+    @Test
+    void givenSubTeam_whenIdentifying_thenReturnItInsteadOfTheParent() {
+        // when / then
+        assertThat(service.identify(subTeam.getShortName())).isEqualTo(new TeamStatsService.TeamRef(subTeam.getId(), subTeam.getName()));
+        assertThat(service.identify(parentOnly.getId().toString()).id()).isEqualTo(parentOnly.getId());
+        assertThatThrownBy(() -> service.identify("Test nobody")).isInstanceOf(StatsLookupException.class).hasMessage("No team found");
+    }
+
+    @Test
+    void givenStoredCard_whenReadingItOutsideATransaction_thenItsTeamAndSeasonAreLoaded() throws Exception {
+        // given
+        String path = tx.execute(status -> seasons.findById(fixture.season().getId()).orElseThrow().getSeasonTeams().stream()
+                .filter(entry -> entry.getTeam().getId().equals(fixture.homeTeam().getId())).map(teamCards::getCardPath).findFirst().orElseThrow());
+        var file = java.nio.file.Path.of(uploadDir).toAbsolutePath().normalize().resolve(path.substring("/uploads/".length()));
+        java.nio.file.Files.createDirectories(file.getParent());
+        try {
+            java.nio.file.Files.write(file, new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+            // when
+            var card = storedCards.newest(fixture.homeTeam().getId()).orElseThrow();
+            // then
+            assertThat(card.teamName()).isEqualTo(fixture.homeTeam().getName());
+            assertThat(card.seasonTitle()).isEqualTo(fixture.season().title());
+            assertThat(storedCards.bySeasonTeam(card.seasonTeamId())).isPresent();
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(file.getParent());
+        }
     }
 
     @Test

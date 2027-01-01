@@ -2,12 +2,11 @@ package org.ctc.discord.picks;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Semaphore;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
-import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ctc.admin.service.StoredTeamCards;
+import org.ctc.discord.cards.DriverCardPainter;
+import org.ctc.discord.picks.PublicAnswers.Answer;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.StatsSeasonService;
 import org.ctc.domain.service.TeamStatsService;
@@ -16,38 +15,24 @@ import org.ctc.domain.stats.StatsLookupException;
 import org.ctc.domain.stats.StatsPeriod;
 import org.ctc.domain.stats.StatsScope;
 import org.ctc.sitegen.SiteProfileLinks;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Entry point of the public /stats command. Answers are private embeds without mentions and carry a stateless
- * "Share in channel" button that recomputes the answer and posts it visibly. Stats answers hold at most one worker
- * fewer than the pool has, so with at least two workers public traffic always leaves one for the private pick, lineup
- * and incident commands.
+ * Entry point of the public /stats command. Answers are private embeds with a card and without mentions; the stateless
+ * "Share in channel" button recomputes the answer and posts it visibly.
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+@RequiredArgsConstructor
 public class StatsInteractionHandler implements PickGatewayInteractionHandler {
-    static final String BUSY = "Stats are busy. Try again shortly.";
-    static final String FAILED = "Stats could not be loaded. Try again shortly.";
-    static final String GONE = "No longer available";
     static final String SHARE = "ctc-stats:share:";
-    static final String SHARE_COOLDOWN = "You shared stats a moment ago. Try again in a minute.";
-    private static final java.time.Duration SHARE_INTERVAL = java.time.Duration.ofSeconds(60);
     private final DriverStatsService drivers;
     private final TeamStatsService teams;
     private final StatsSeasonService seasons;
     private final SiteProfileLinks links;
-    private final Semaphore slots;
-    private final java.time.Clock clock;
-    private final java.util.Map<String, java.time.Instant> lastShares = new java.util.HashMap<>();
-
-    @Autowired
-    public StatsInteractionHandler(DriverStatsService drivers, TeamStatsService teams, StatsSeasonService seasons, SiteProfileLinks links,
-                                   PublicWorkBudget budget, java.time.Clock clock) {
-        this(drivers, teams, seasons, links, budget.slots(), clock);
-    }
+    private final StoredTeamCards cards;
+    private final DriverCardPainter painter;
+    private final PublicAnswers answers;
 
     @Override
     public void onInteraction(PickGatewayInteraction event, PickGatewayReply reply) {
@@ -60,7 +45,7 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
                     reply.replyPrivate("Choose /stats driver or /stats team.");
                     return;
                 }
-                answer(reply, null, () -> { }, () -> compute(driver, event.option("name"), event.option("scope"), event.option("season")));
+                answers.answer(event, reply, () -> compute(driver, event.option("name"), event.option("scope"), event.option("season")));
             }
         }
     }
@@ -68,75 +53,36 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
     private void share(PickGatewayInteraction event, PickGatewayReply reply) {
         var request = ShareRequest.parse(event.action());
         if (request == null) {
-            reply.replyPrivate(GONE);
+            reply.replyPrivate(PublicAnswers.GONE);
             return;
         }
-        if (!admitShare(event.userId())) {
-            reply.replyPrivate(SHARE_COOLDOWN);
-            return;
-        }
-        String sharedBy = "Shared by " + (event.userName() == null || event.userName().isBlank() ? "a member" : PickInteractionViews.escape(event.userName()));
-        answer(reply, sharedBy, () -> recordShare(event.userId()), () -> {
-            if (!(request.driver() ? drivers.exists(request.id()) : teams.exists(request.id()))) throw new StatsLookupException(GONE);
+        answers.share(event, reply, () -> {
+            if (!(request.driver() ? drivers.exists(request.id()) : teams.exists(request.id()))) throw new StatsLookupException(PublicAnswers.GONE);
             return compute(request.driver(), request.id().toString(), request.scope(), request.season());
         });
     }
 
-    /** One visible share per member and minute keeps a channel from being flooded. */
-    private synchronized boolean admitShare(String userId) {
-        var now = clock.instant();
-        lastShares.values().removeIf(last -> !now.isBefore(last.plus(SHARE_INTERVAL)));
-        return userId != null && !lastShares.containsKey(userId);
-    }
-
-    private synchronized void recordShare(String userId) {
-        lastShares.put(userId, clock.instant());
-    }
-
-    /** Computes on a worker after the private acknowledgement; a share posts the embed visibly only once it exists. */
-    private void answer(PickGatewayReply reply, String sharedBy, Runnable shared, Supplier<Answer> work) {
-        if (!slots.tryAcquire()) {
-            reply.replyPrivate(BUSY);
-            return;
-        }
-        boolean queued = false;
-        try {
-            Consumer<PickGatewayResponse.Continuation> operation = continuation -> {
-                try {
-                    var answer = work.get();
-                    if (sharedBy == null) {
-                        continuation.replyPrivate(new PickGatewayMessage("", List.of(new PickGatewayMessage.Button(answer.shareId(), "Share in channel")),
-                                null, answer.embed()));
-                    } else {
-                        continuation.replyPrivate("Sharing in this channel.");
-                        continuation.postVisible(new PickGatewayMessage(sharedBy, List.of(), null, answer.embed()));
-                        shared.run();
-                    }
-                } catch (StatsLookupException unknown) {
-                    continuation.replyPrivate(sharedBy == null ? PickInteractionViews.escape(unknown.getMessage()) : GONE);
-                } catch (RuntimeException failure) {
-                    log.warn("Stats answer failed: {}", failure.getClass().getSimpleName());
-                    continuation.replyPrivate(FAILED);
-                }
-            };
-            queued = reply.deferPrivate(operation, slots::release);
-        } finally {
-            if (!queued) slots.release();
-        }
-    }
-
     private Answer compute(boolean driver, String name, String scopeOption, String seasonOption) {
         var scope = StatsScope.parse(scopeOption);
-        if (driver) {
-            var stats = drivers.stats(name, scope, seasonOption);
-            String url = stats.period().alltime() ? links.driverCareer(stats.driverId()) : links.driver(stats.driverId(), stats.profileSeasonId());
-            return new Answer(StatsEmbeds.driver(stats, url),
-                    ShareRequest.id(true, stats.driverId(), stats.period()));
-        }
+        return driver ? driver(name, scope, seasonOption) : team(name, scope, seasonOption);
+    }
+
+    private Answer driver(String name, StatsScope scope, String seasonOption) {
+        var stats = drivers.stats(name, scope, seasonOption);
+        String url = stats.period().alltime() ? links.driverCareer(stats.driverId()) : links.driver(stats.driverId(), stats.profileSeasonId());
+        var card = painter.paint(stats).map(png -> new PickGatewayMessage.Image("driver-card.png", png)).orElse(null);
+        return new Answer(StatsEmbeds.driver(stats, url), card, ShareRequest.id(true, stats.driverId(), stats.period()));
+    }
+
+    private Answer team(String name, StatsScope scope, String seasonOption) {
         var stats = teams.stats(name, scope, seasonOption);
-        String url = stats.period().alltime() ? links.teamCareer(stats.teamId()) : links.team(stats.teamId(), stats.profileSeasonId());
-        return new Answer(StatsEmbeds.team(stats, url),
-                ShareRequest.id(false, stats.teamId(), stats.period()));
+        boolean alltime = stats.period().alltime();
+        String url = alltime ? links.teamCareer(stats.teamId()) : links.team(stats.teamId(), stats.profileSeasonId());
+        UUID chosen = alltime ? teams.identify(name).id() : stats.teamId();
+        var card = (alltime ? cards.newest(chosen) : cards.inSeason(chosen, stats.period().season().id())).orElse(null);
+        var embed = StatsEmbeds.team(stats, url);
+        return new Answer(card == null ? embed : StatsEmbeds.withCard(embed, card), card == null ? null : card.image(),
+                ShareRequest.id(false, chosen, stats.period()));
     }
 
     private List<PickGatewayModal.Option> choices(PickGatewayInteraction event) {
@@ -165,8 +111,6 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
             return StatsScope.ALLTIME;
         }
     }
-
-    private record Answer(PickGatewayMessage.Embed embed, String shareId) { }
 
     /**
      * The share button's custom ID: {@code ctc-stats:share:<d|t>:<entity>:<a|s>:<season or ->}, at most 93 characters. It

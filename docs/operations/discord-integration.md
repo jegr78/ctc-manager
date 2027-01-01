@@ -170,6 +170,24 @@ The notice to management holds the team, the season, the number of changes and o
 | "Discord did not answer. Nothing was changed." | Try the same step again |
 | "This dialog expired or was reset." | Open `/roster` again. A dialog lasts 30 minutes and ends with a restore. Changes that were not sent are lost |
 
+### Statistics and team cards
+
+`/stats` and `/teamcard` answer everyone in every channel. Set `DISCORD_STATS_ENABLED=true`, then press "Register /stats for
+this guild" and "Register /teamcard for this guild" on the private picks page.
+
+The bot sends the stored Team Cards and never draws one itself:
+
+- Generate the cards of the active season on the Team Cards page after each matchday, once the ratings are updated.
+- Generate those of each archived season once with "Generate All".
+
+The answer names date and season of the card. Until a new season has cards, `/teamcard` shows the one of the season before.
+A team without any card is missing from the suggestions of `/teamcard`, and `/stats team` answers with text only.
+
+A backup of CTC Manager holds no Team Cards. After a restore generate them again, season by season.
+
+Each member gets one answer every ten seconds and one visible share a minute, both commands together. After a request that
+found nothing the next one waits two seconds.
+
 ## Error messages
 
 | Message | What to do |

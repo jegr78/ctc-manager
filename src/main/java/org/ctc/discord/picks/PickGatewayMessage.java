@@ -2,13 +2,16 @@ package org.ctc.discord.picks;
 
 import java.util.List;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public record PickGatewayMessage(String content, List<Button> buttons, Selection selection, Embed embed) {
+public record PickGatewayMessage(String content, List<Button> buttons, Selection selection, Embed embed, Image image) {
+    public PickGatewayMessage(String content, List<Button> buttons, Selection selection, Embed embed) { this(content, buttons, selection, embed, null); }
     public PickGatewayMessage(String content, List<Button> buttons, Selection selection) { this(content, buttons, selection, null); }
     public PickGatewayMessage {
         buttons = List.copyOf(buttons);
         if (content == null) content = "";
+        if (image != null && embed == null) throw new IllegalArgumentException("An image belongs to an embed");
         var rows = buttonRows(buttons);
         if ((content.isEmpty() && embed == null) || content.length() > 2000 || rows.size() + (selection == null ? 0 : 1) > 5
                 || rows.stream().anyMatch(row -> row.size() > 5)) {
@@ -46,6 +49,18 @@ public record PickGatewayMessage(String content, List<Button> buttons, Selection
             }
         }
         private static int length(String text) { return text == null ? 0 : text.length(); }
+    }
+    /** A PNG shown in the embed. */
+    public record Image(String name, byte[] bytes) {
+        public static final int MAX_BYTES = 8 * 1024 * 1024;
+        private static final Pattern NAME = Pattern.compile("[a-z-]{1,40}\\.png");
+        public Image {
+            if (!NAME.matcher(name).matches() || bytes.length == 0 || bytes.length > MAX_BYTES) {
+                throw new IllegalArgumentException("Image exceeds the limits");
+            }
+            bytes = bytes.clone();
+        }
+        @Override public byte[] bytes() { return bytes.clone(); }
     }
     public record Field(String name, String value, boolean inline) {
         public Field {

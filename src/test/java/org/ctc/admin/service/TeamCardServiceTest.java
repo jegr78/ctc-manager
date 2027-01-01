@@ -198,6 +198,39 @@ class TeamCardServiceTest {
 	}
 
 	@Test
+	void givenReaderOfTheStoredCard_whenGeneratingItAgain_thenTheReaderStillGetsTheWholeOldCard() throws Exception {
+		// given
+		var templates = mock(TemplateEngine.class);
+		when(templates.process(anyString(), any(Context.class))).thenReturn("<html></html>");
+		var renderer = mock(TeamCardRenderer.class);
+		when(renderer.render(anyString())).thenReturn(new byte[]{9});
+		var phases = mock(SeasonPhaseService.class);
+		var season = new Season("Test", 2026, 1);
+		season.setId(UUID.randomUUID());
+		when(phases.findRegularPhase(season.getId())).thenReturn(PhaseTestFixtures.regularPhase(season, null, null));
+		var cards = new TeamCardService(templates, mock(StandingsService.class), phases, null, null, null, renderer,
+				mock(PowerRankingService.class), mock(MatchdayFigures.class), null, tempDir.toString());
+		var team = new Team("TestTeam", "TT");
+		team.setId(UUID.randomUUID());
+		var seasonTeam = new SeasonTeam(season, team);
+		var file = tempDir.resolve(cards.getCardPath(seasonTeam).substring("/uploads/".length()));
+		Files.createDirectories(file.getParent());
+		Files.write(file, new byte[]{1, 2, 3});
+
+		try (var reader = Files.newInputStream(file)) {
+			// when
+			cards.generateCard(seasonTeam);
+
+			// then
+			assertThat(reader.readAllBytes()).containsExactly(1, 2, 3);
+		}
+		assertThat(file).hasBinaryContent(new byte[]{9});
+		try (var left = Files.list(file.getParent())) {
+			assertThat(left).as("no unfinished file stays").containsExactly(file);
+		}
+	}
+
+	@Test
 	void givenStoredCards_whenReadingThemForAMatchday_thenEachIsRenderedWithThatTable() throws Exception {
 		// given
 		var fixture = new MatchdayCards();
