@@ -29,6 +29,7 @@ public class TeamStatsCardPainter {
     private static final Color BLACK = new Color(0x0b0b0d);
     private static final Color GREY = new Color(0xc4c4c8);
     private static final double BRIGHT = 140;
+    private static final int BAR_MIDDLE = 821;
     private Font font;
 
     /** The card as PNG, or empty when the background is unusable. Its colours come from the background, so both always match. */
@@ -40,8 +41,8 @@ public class TeamStatsCardPainter {
             var accent = new Color(image.getRGB(45, 0));
             var bar = new Color(image.getRGB(WIDTH / 2, 754));
             double brightness = 0.2126 * bar.getRed() + 0.7152 * bar.getGreen() + 0.0722 * bar.getBlue();
-            var texts = texts(stats, team, brightness > BRIGHT ? BLACK : Color.WHITE, accent);
             var base = font();
+            var texts = texts(stats, team, brightness > BRIGHT ? BLACK : Color.WHITE, accent, base);
             return Optional.of(CardText.draw(image, base, texts, graphics -> frame(graphics, shortName(stats, accent), base)));
         } catch (IOException | FontFormatException | RuntimeException | LinkageError failure) {
             log.warn("The team stats card could not be drawn: {}", failure.getClass().getSimpleName());
@@ -49,13 +50,13 @@ public class TeamStatsCardPainter {
         }
     }
 
-    static List<CardText> texts(TeamStats stats, Color team, Color onBar, Color accent) {
+    static List<CardText> texts(TeamStats stats, Color team, Color onBar, Color accent, Font font) {
         var texts = new ArrayList<CardText>();
         texts.add(new CardText(stats.period().title().toUpperCase(Locale.ROOT), 960, 153, 27, 420, Align.RIGHT, team));
         texts.add(new CardText(stats.rank() > 0 ? String.valueOf(stats.rank()) : "-", 116, 438, 180, 315, Align.LEFT, team));
         if (stats.rank() > 0) texts.add(new CardText("of " + stats.ranked(), 120, 488, 34, 360, Align.LEFT, Color.WHITE));
         texts.add(new CardText(String.valueOf(stats.matchPoints()), 116, 682, 120, 325, Align.LEFT, Color.WHITE));
-        texts.add(new CardText(stats.name(), 540, 848, 78, 840, Align.CENTER, onBar));
+        texts.add(CardText.centred(stats.name(), 540, BAR_MIDDLE, 78, 840, onBar, font));
         texts.add(shortName(stats, accent));
         var values = List.of(String.valueOf(stats.played()), stats.winRate() + "%", String.valueOf(stats.wins()), String.valueOf(stats.losses()),
                 String.valueOf(stats.pointsFor()), String.valueOf(stats.pointsAgainst()),
