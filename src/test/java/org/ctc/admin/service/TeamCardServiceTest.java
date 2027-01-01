@@ -198,6 +198,153 @@ class TeamCardServiceTest {
 	}
 
 	@Test
+	void givenTeam_whenGeneratingWithBackground_thenBothFilesAreStoredAndTheBackgroundHoldsNoFigures() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var seasonTeam = background.enter("Test Racing Alpha", "T-ALF", "#ff8000");
+
+		// when
+		String path = background.cards.generateWithStatsBackground(seasonTeam);
+
+		// then
+		assertThat(path).isEqualTo(background.cards.getCardPath(seasonTeam));
+		assertThat(background.cards.cardFile(seasonTeam)).hasBinaryContent(new byte[]{1});
+		assertThat(background.cards.statsBackgroundFile(seasonTeam)).hasBinaryContent(new byte[]{2});
+		assertThat(background.backgrounds()).singleElement().asString()
+				.contains("TEAM STATS", "RANK", "POINTS", "MATCHES", "WIN RATE", "WINS", "LOSSES", "SCORED", "CONCEDED", "DIFFERENCE", "RACES",
+						"--primary: #ff8000", "data:image/png;base64,")
+				.doesNotContain("Test Racing Alpha", "T-ALF");
+	}
+
+	@Test
+	void givenFailingBackground_whenGenerating_thenTheOldPairStays() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var seasonTeam = background.enter("Test Racing Alpha", "T-ALF", "#ff8000");
+		var card = background.cards.cardFile(seasonTeam);
+		var stats = background.cards.statsBackgroundFile(seasonTeam);
+		Files.createDirectories(stats.getParent());
+		Files.write(card, new byte[]{8});
+		Files.write(stats, new byte[]{8});
+		doThrow(new IOException("Test failure")).when(background.renderer).render(contains("TEAM STATS"));
+
+		// when / then
+		assertThatThrownBy(() -> background.cards.generateWithStatsBackground(seasonTeam)).isInstanceOf(IOException.class);
+		assertThat(card).hasBinaryContent(new byte[]{8});
+		assertThat(stats).hasBinaryContent(new byte[]{8});
+	}
+
+	@Test
+	void givenReplacedTeamWithTheShortNameOfItsSuccessor_whenGeneratingAll_thenTheBackgroundIsThatOfTheSuccessor() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var replaced = background.enter("Test Racing Alpha", "T-ALF", "#123456");
+		replaced.setSuccessor(background.enter("Test Racing Bravo", "T-ALF", "#ff8000"));
+
+		// when
+		var paths = background.cards.generateAllCards(background.season);
+
+		// then
+		assertThat(paths).hasSize(2);
+		assertThat(background.backgrounds()).singleElement().asString().contains("#ff8000").doesNotContain("#123456");
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = {"-, -, #333333", "#000000, #050505, #000000", "#000088, -, #000088"})
+	void givenTeamWithoutReadableColours_whenGeneratingTheBackground_thenTheShortNameIsWhite(
+			String primary, String accent, String expectedPrimary) throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var seasonTeam = background.enter("Test Racing Alpha", "T-ALF", primary);
+		seasonTeam.getTeam().setAccentColor(accent);
+
+		// when
+		background.cards.generateWithStatsBackground(seasonTeam);
+
+		// then
+		assertThat(background.backgrounds()).singleElement().asString()
+				.contains("--primary: " + expectedPrimary + ";", "--accent-vis: #ffffff;");
+	}
+
+	@Test
+	void givenParentWithTheShortNameOfItsSubTeam_whenGeneratingTheParent_thenTheBackgroundOfTheSubTeamStays() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var parent = background.enter("Test Racing Alpha", "T-ALF", "#123456");
+		var sub = background.enter("Test Racing Alpha One", "T-ALF", "#ff8000");
+		sub.getTeam().setParentTeam(parent.getTeam());
+		parent.getTeam().getSubTeams().add(sub.getTeam());
+
+		// when
+		background.cards.generateWithStatsBackground(sub);
+		background.cards.generateWithStatsBackground(parent);
+
+		// then
+		assertThat(background.backgrounds()).singleElement().asString().contains("#ff8000");
+	}
+
+	@Test
+	void givenSecondObjectOfTheSameEntry_whenGenerating_thenItStillGetsItsBackground() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var listed = background.enter("Test Racing Alpha", "T-ALF", "#ff8000");
+		var loadedAgain = new SeasonTeam(background.season, listed.getTeam());
+		loadedAgain.setId(listed.getId());
+
+		// when / then
+		assertThat(background.cards.lacksStatsBackground(loadedAgain)).isTrue();
+		background.cards.generateWithStatsBackground(loadedAgain);
+		assertThat(background.cards.lacksStatsBackground(loadedAgain)).isFalse();
+	}
+
+	@Test
+	void givenSeasonOfFifteenTeams_whenGeneratingAllAgainUnchanged_thenNothingIsRenderedTwice() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		for (int team = 10; team < 25; team++) background.enter("Test Racing " + team, "T-" + team, "#ff80" + team);
+
+		// when
+		background.cards.generateAllCards(background.season);
+		background.cards.generateAllCards(background.season);
+
+		// then
+		verify(background.renderer, times(30)).render(anyString());
+	}
+
+	@Test
+	void givenCardForAPost_whenGenerating_thenNoBackgroundIsStored() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var seasonTeam = background.enter("Test Racing Alpha", "T-ALF", "#ff8000");
+
+		// when
+		background.cards.generateCard(seasonTeam);
+
+		// then
+		assertThat(background.cards.statsBackgroundFile(seasonTeam)).doesNotExist();
+		assertThat(background.backgrounds()).isEmpty();
+	}
+
+	@Test
+	void givenTeams_whenAskingForMissingBackgrounds_thenReplacedTeamsAndParentsOfSubTeamsDoNotCount() throws Exception {
+		// given
+		var background = new BackgroundFixture();
+		var plain = background.enter("Test Racing Alpha", "T-ALF", "#ff8000");
+		var generated = background.enter("Test Racing Bravo", "T-BRV", "#ff8000");
+		var replaced = background.enter("Test Racing Charlie", "T-CHA", "#ff8000");
+		replaced.setSuccessor(plain);
+		var parent = background.enter("Test Racing Delta", "T-DEL", "#ff8000");
+		var sub = background.enter("Test Racing Delta One", "T-DEL 1", "#ff8000");
+		sub.getTeam().setParentTeam(parent.getTeam());
+		parent.getTeam().getSubTeams().add(sub.getTeam());
+		background.cards.generateWithStatsBackground(generated);
+
+		// when / then
+		assertThat(List.of(plain, generated, replaced, parent, sub)).filteredOn(background.cards::lacksStatsBackground)
+				.containsExactly(plain, sub);
+	}
+
+	@Test
 	void givenReaderOfTheStoredCard_whenGeneratingItAgain_thenTheReaderStillGetsTheWholeOldCard() throws Exception {
 		// given
 		var templates = mock(TemplateEngine.class);
@@ -418,6 +565,43 @@ class TeamCardServiceTest {
 
 	private static String decoded(String dataUri) {
 		return new String(Base64.getDecoder().decode(dataUri.substring(dataUri.indexOf(',') + 1)), StandardCharsets.UTF_8);
+	}
+
+	/** The bundled templates with a renderer that returns 2 for a stats background and 1 for a card. */
+	private final class BackgroundFixture {
+		private final TeamCardRenderer renderer = mock(TeamCardRenderer.class);
+		private final Season season = new Season("Test", 2026, 1);
+		private final TeamCardService cards;
+
+		private BackgroundFixture() throws IOException {
+			season.setId(UUID.randomUUID());
+			var resolver = new ClassLoaderTemplateResolver();
+			resolver.setPrefix("templates/");
+			resolver.setSuffix(".html");
+			var templates = new SpringTemplateEngine();
+			templates.setTemplateResolver(resolver);
+			var phases = mock(SeasonPhaseService.class);
+			when(phases.findRegularPhase(season.getId())).thenReturn(PhaseTestFixtures.regularPhase(season, null, null));
+			when(renderer.render(anyString())).thenAnswer(call -> new byte[]{(byte) (call.<String>getArgument(0).contains("TEAM STATS") ? 2 : 1)});
+			cards = new TeamCardService(templates, mock(StandingsService.class), phases, null, null, null, renderer,
+					mock(PowerRankingService.class), mock(MatchdayFigures.class), null, tempDir.toString());
+		}
+
+		private SeasonTeam enter(String name, String shortName, String primaryColor) {
+			var team = new Team(name, shortName);
+			team.setId(UUID.randomUUID());
+			team.setPrimaryColor(primaryColor);
+			var seasonTeam = new SeasonTeam(season, team);
+			seasonTeam.setId(UUID.randomUUID());
+			season.getSeasonTeams().add(seasonTeam);
+			return seasonTeam;
+		}
+
+		private List<String> backgrounds() throws IOException {
+			var html = ArgumentCaptor.forClass(String.class);
+			verify(renderer, atLeast(0)).render(html.capture());
+			return html.getAllValues().stream().filter(page -> page.contains("TEAM STATS")).toList();
+		}
 	}
 
 	/** Two teams with a stored card; the renderer returns the HTML instead of a picture. */

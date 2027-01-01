@@ -19,6 +19,7 @@ import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.repository.MatchdayRepository;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.StandingsService;
+import org.ctc.domain.service.TeamCardFiles;
 import org.springframework.stereotype.Service;
 
 /** Team cards with the rating, points and record a team had before a regular-season matchday, rendered on request. */
@@ -70,7 +71,7 @@ public class MatchdayTeamCardService {
 		var written = new HashSet<String>();
 		try (var zip = new ZipOutputStream(buffer)) {
 			for (var seasonTeam : TeamCardService.teamsWithCard(season)) {
-				zip.putNextEntry(new ZipEntry(uniqueName(TeamCardService.fileName(seasonTeam), written)));
+				zip.putNextEntry(new ZipEntry(uniqueName(TeamCardFiles.fileName(seasonTeam), written)));
 				zip.write(teamCards.cardBefore(seasonTeam, matchday));
 				zip.closeEntry();
 			}

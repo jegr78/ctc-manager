@@ -18,6 +18,7 @@ import org.ctc.domain.model.SeasonTeam;
 import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonManagementService;
 import org.ctc.domain.service.TeamManagementService;
+import org.ctc.domain.service.TeamCardFiles;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -61,10 +62,12 @@ public class TeamCardController {
 					st,
 					ratings.get(st.getId()),
 					teamCardService.cardExists(st),
-					teamCardService.getCardPath(st)
+					teamCardService.getCardPath(st),
+					teamCardService.lacksStatsBackground(st)
 			)).toList();
 			model.addAttribute("season", activeSeason);
 			model.addAttribute("cardStates", cardStates);
+			model.addAttribute("missingStatsBackgrounds", cardStates.stream().filter(CardState::lacksStatsBackground).count());
 			var choices = matchdayTeamCards.choices(activeSeason);
 			model.addAttribute("matchdayChoices", choices);
 			// The form still sends the matchday of the previous season after a season change.
@@ -84,7 +87,7 @@ public class TeamCardController {
 	public String generate(@PathVariable UUID seasonTeamId, RedirectAttributes redirectAttributes) {
 		var seasonTeam = teamManagementService.findSeasonTeamById(seasonTeamId);
 		try {
-			teamCardService.generateCard(seasonTeam);
+			teamCardService.generateWithStatsBackground(seasonTeam);
 			redirectAttributes.addFlashAttribute("successMessage",
 					"Card generated: " + seasonTeam.getTeam().getShortName());
 		} catch (IOException | RuntimeException e) {
@@ -121,14 +124,14 @@ public class TeamCardController {
 			return ResponseEntity.notFound().build();
 		}
 
-		return attachment(new FileSystemResource(file), MediaType.IMAGE_PNG, TeamCardService.fileName(seasonTeam) + "-card.png");
+		return attachment(new FileSystemResource(file), MediaType.IMAGE_PNG, TeamCardFiles.fileName(seasonTeam) + "-card.png");
 	}
 
 	@GetMapping("/matchday/{matchdayId}/{seasonTeamId}")
 	public ResponseEntity<byte[]> downloadForMatchday(@PathVariable UUID matchdayId, @PathVariable UUID seasonTeamId) throws IOException {
 		var seasonTeam = teamManagementService.findSeasonTeamById(seasonTeamId);
 		byte[] png = matchdayTeamCards.card(seasonTeam, matchdayId);
-		return attachment(png, MediaType.IMAGE_PNG, TeamCardService.fileName(seasonTeam) + "-card.png");
+		return attachment(png, MediaType.IMAGE_PNG, TeamCardFiles.fileName(seasonTeam) + "-card.png");
 	}
 
 	@GetMapping("/matchday/{matchdayId}/download-all")
@@ -158,7 +161,7 @@ public class TeamCardController {
 				String cardPath = teamCardService.getCardPath(st);
 				Path file = Paths.get(uploadDir).toAbsolutePath().normalize()
 						.resolve(cardPath.substring("/uploads/".length()));
-				String entryName = TeamCardService.fileName(st) + "-card.png";
+				String entryName = TeamCardFiles.fileName(st) + "-card.png";
 				if (Files.exists(file) && written.add(entryName)) {
 					zip.putNextEntry(new ZipEntry(entryName));
 					Files.copy(file, zip);
@@ -172,6 +175,6 @@ public class TeamCardController {
 				"team-cards-" + season.getName().replaceAll("[^a-zA-Z0-9-]", "_") + ".zip");
 	}
 
-	public record CardState(SeasonTeam seasonTeam, Integer rating, boolean exists, String cardPath) {
+	public record CardState(SeasonTeam seasonTeam, Integer rating, boolean exists, String cardPath, boolean lacksStatsBackground) {
 	}
 }

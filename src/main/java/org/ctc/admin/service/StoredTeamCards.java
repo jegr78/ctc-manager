@@ -45,13 +45,36 @@ public class StoredTeamCards {
 		return first(seasons.counted().reversed(), entry -> entry.getTeam().getId().equals(teamId));
 	}
 
-	public Optional<StoredCard> inSeason(UUID teamId, UUID seasonId) {
-		var season = seasons.counted().stream().filter(row -> row.getId().equals(seasonId)).toList();
-		return first(season, entry -> entry.getTeam().getId().equals(teamId));
-	}
-
 	public Optional<StoredCard> bySeasonTeam(UUID seasonTeamId) {
 		return first(seasons.counted(), entry -> entry.getId().equals(seasonTeamId));
+	}
+
+	/**
+	 * The background of the latest counted season that has one for this team. A team that never raced itself takes that of
+	 * a sub-team, the first by name.
+	 */
+	public Optional<byte[]> newestStatsBackground(UUID teamId) {
+		var latestFirst = seasons.counted().reversed();
+		return latestFirst.stream().flatMap(season -> background(season, teamId).stream()).findFirst()
+				.or(() -> latestFirst.stream().flatMap(StoredTeamCards::subTeamsByName)
+						.filter(entry -> entry.getTeam().getParentTeam().getId().equals(teamId))
+						.flatMap(entry -> png(cards.statsBackgroundFile(entry), entry).stream()).findFirst());
+	}
+
+	public Optional<byte[]> statsBackground(UUID teamId, UUID seasonId) {
+		return seasons.counted().stream().filter(season -> season.getId().equals(seasonId))
+				.flatMap(season -> background(season, teamId).stream()).findFirst();
+	}
+
+	private Optional<byte[]> background(Season season, UUID teamId) {
+		return entries(season).filter(entry -> entry.getTeam().getId().equals(teamId))
+				.flatMap(entry -> png(cards.statsBackgroundFile(entry), entry).stream()).findFirst();
+	}
+
+	private static Stream<SeasonTeam> subTeamsByName(Season season) {
+		return entries(season).filter(entry -> entry.getTeam().isSubTeam())
+				.sorted(Comparator.comparing((SeasonTeam entry) -> entry.getTeam().getName(), String.CASE_INSENSITIVE_ORDER)
+						.thenComparing(SeasonTeam::getId));
 	}
 
 	/** The teams with a stored card, matching the query. */
@@ -81,16 +104,29 @@ public class StoredTeamCards {
 
 	private Optional<StoredCard> read(SeasonTeam entry) {
 		Path file = cards.cardFile(entry);
+		return png(file, entry).flatMap(png -> {
+			try {
+				var generatedOn = LocalDate.ofInstant(Files.getLastModifiedTime(file).toInstant(), ZoneId.systemDefault());
+				return Optional.of(new StoredCard(entry.getId(), entry.getTeam().getId(), entry.getTeam().getName(), entry.getSeason().getId(),
+						entry.getSeason().title(), generatedOn, new PickGatewayMessage.Image("team-card.png", png)));
+			} catch (IOException e) {
+				return unreadable(entry, e);
+			}
+		});
+	}
+
+	private static Optional<byte[]> png(Path file, SeasonTeam entry) {
 		try {
 			if (!Files.isRegularFile(file) || Files.size(file) > PickGatewayMessage.Image.MAX_BYTES) return Optional.empty();
 			byte[] png = Files.readAllBytes(file);
-			if (!ImageContent.Format.PNG.matches(png)) return Optional.empty();
-			var generatedOn = LocalDate.ofInstant(Files.getLastModifiedTime(file).toInstant(), ZoneId.systemDefault());
-			return Optional.of(new StoredCard(entry.getId(), entry.getTeam().getId(), entry.getTeam().getName(), entry.getSeason().getId(),
-					entry.getSeason().title(), generatedOn, new PickGatewayMessage.Image("team-card.png", png)));
+			return ImageContent.Format.PNG.matches(png) ? Optional.of(png) : Optional.empty();
 		} catch (IOException e) {
-			log.warn("The stored card of season team {} could not be read: {}", entry.getId(), e.getClass().getSimpleName());
-			return Optional.empty();
+			return unreadable(entry, e);
 		}
+	}
+
+	private static <T> Optional<T> unreadable(SeasonTeam entry, IOException failure) {
+		log.warn("The stored card of season team {} could not be read: {}", entry.getId(), failure.getClass().getSimpleName());
+		return Optional.empty();
 	}
 }

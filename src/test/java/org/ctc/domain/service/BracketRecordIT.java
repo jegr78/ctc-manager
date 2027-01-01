@@ -244,7 +244,7 @@ class BracketRecordIT {
 		var renderer = mock(TeamCardRenderer.class);
 		when(renderer.render(anyString())).thenAnswer(call -> call.<String>getArgument(0).getBytes(StandardCharsets.UTF_8));
 		for (var seasonTeam : season.getSeasonTeams()) {
-			var file = uploads.resolve("team-cards").resolve(season.getId().toString()).resolve(TeamCardService.fileName(seasonTeam) + ".png");
+			var file = uploads.resolve("team-cards").resolve(season.getId().toString()).resolve(TeamCardFiles.fileName(seasonTeam) + ".png");
 			Files.createDirectories(file.getParent());
 			Files.createFile(file);
 		}

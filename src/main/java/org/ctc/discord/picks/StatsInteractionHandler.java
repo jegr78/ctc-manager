@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ctc.admin.service.StoredTeamCards;
 import org.ctc.discord.cards.DriverCardPainter;
+import org.ctc.discord.cards.TeamStatsCardPainter;
 import org.ctc.discord.picks.PublicAnswers.Answer;
 import org.ctc.domain.service.DriverStatsService;
 import org.ctc.domain.service.StatsSeasonService;
@@ -32,6 +33,7 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
     private final SiteProfileLinks links;
     private final StoredTeamCards cards;
     private final DriverCardPainter painter;
+    private final TeamStatsCardPainter teamPainter;
     private final PublicAnswers answers;
 
     @Override
@@ -79,10 +81,10 @@ public class StatsInteractionHandler implements PickGatewayInteractionHandler {
         boolean alltime = stats.period().alltime();
         String url = alltime ? links.teamCareer(stats.teamId()) : links.team(stats.teamId(), stats.profileSeasonId());
         UUID chosen = alltime ? teams.identify(name).id() : stats.teamId();
-        var card = (alltime ? cards.newest(chosen) : cards.inSeason(chosen, stats.period().season().id())).orElse(null);
-        var embed = StatsEmbeds.team(stats, url);
-        return new Answer(card == null ? embed : StatsEmbeds.withCard(embed, card), card == null ? null : card.image(),
-                ShareRequest.id(false, chosen, stats.period()));
+        var background = alltime ? cards.newestStatsBackground(stats.teamId()) : cards.statsBackground(stats.teamId(), stats.period().season().id());
+        var card = background.flatMap(png -> teamPainter.paint(stats, png))
+                .map(png -> new PickGatewayMessage.Image("team-stats-card.png", png)).orElse(null);
+        return new Answer(StatsEmbeds.team(stats, url), card, ShareRequest.id(false, chosen, stats.period()));
     }
 
     private List<PickGatewayModal.Option> choices(PickGatewayInteraction event) {

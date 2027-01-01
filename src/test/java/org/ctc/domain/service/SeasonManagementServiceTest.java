@@ -418,6 +418,8 @@ class SeasonManagementServiceTest {
             var stOld = season.findSeasonTeam(predecessor).orElseThrow();
             assertThat(stOld.isReplaced()).isTrue();
             assertThat(stOld.getReplacedAt()).isEqualTo(replacedAt);
+            verify(fileStorageService).deleteAfterCommit("/uploads/team-cards/" + season.getId() + "/stats/"
+                    + predecessor.getShortName().replace(' ', '_') + ".png");
             assertThat(stOld.getSuccessor().getTeam().getId()).isEqualTo(successor.getId());
             verify(seasonRepository).save(season);
         }
@@ -1056,5 +1058,4 @@ class SeasonManagementServiceTest {
                 .isInstanceOf(org.ctc.domain.exception.BusinessRuleException.class).hasMessageContaining("Another season is active");
         verify(seasonRepository, never()).save(any());
     }
-
 }

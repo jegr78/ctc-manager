@@ -193,17 +193,6 @@
 
     <!-- ========== NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE suppressions (STAT-05/triage) ========== -->
 
-    <!-- TeamCardService.generateCard: outputFile.getParent().
-         outputFile = uploadDir.resolve(storagePath) where uploadDir is an absolute configured
-         path and storagePath is a non-empty relative string — the result is never a root-path,
-         so getParent() cannot return null. SpotBugs cannot prove this via inter-procedural analysis.
-         See TeamCardService.java. -->
-    <Match>
-        <Class name="org.ctc.admin.service.TeamCardService"/>
-        <Method name="generateCard"/>
-        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
-    </Match>
-
     <!-- BackupArchiveService.extractUploadsTo: target.getParent() is called inside
          an if (target.getParent() != null) guard — the null path is already excluded.
          SpotBugs reports a false positive because it evaluates the getParent() call
@@ -354,10 +343,10 @@
     </Match>
 
     <!-- TeamCardController.download / downloadAll resolve TeamCardService.getCardPath(), whose
-         last segment passes through sanitizeFilename() — everything outside [a-zA-Z0-9._-] becomes
+         last segment passes through TeamCardFiles.fileName() — everything outside [a-zA-Z0-9._-] becomes
          '_', so no separator can survive and the resolved path stays one level below the
          season-UUID directory. Traversal is structurally impossible.
-         See TeamCardService.java. -->
+         See TeamCardFiles.java. -->
     <Match>
         <Class name="org.ctc.admin.controller.TeamCardController"/>
         <Bug pattern="PATH_TRAVERSAL_IN"/>

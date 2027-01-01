@@ -68,7 +68,8 @@
                 <a th:href="@{/admin/tools/team-cards/download-all(seasonId=${season.id})}" class="btn btn-secondary" data-cards-zip>Download ZIP</a>
             </div>
         </div>
-        <p class="text-dim form-hint--sm">Generate All refreshes every team card in this season. The ZIP includes cards that have already been generated.</p>
+        <p class="text-dim form-hint--sm">Generate All refreshes every team card in this season. It also stores the background of the /stats team card. The ZIP includes cards that have already been generated.</p>
+        <p th:if="${missingStatsBackgrounds > 0}" class="form-hint--sm" id="missing-stats-backgrounds" th:text="|${missingStatsBackgrounds == 1 ? '1 team has' : missingStatsBackgrounds + ' teams have'} no background for /stats team yet. Run Generate All once for this season.|"></p>
     </div>
     <p id="card-generation-status" class="team-card-generation-status" role="status" aria-live="polite" aria-atomic="true" hidden></p>
 
@@ -85,6 +86,7 @@
                 <p class="text-dim">Generate a card to see a preview.</p>
             </div>
             <p class="team-card-file-state" th:text="${cs.exists() ? 'PNG available' : 'Not generated'}"></p>
+            <p th:if="${cs.lacksStatsBackground()}" class="text-dim form-hint--sm mb-md">No background for /stats team</p>
             <div class="actions">
                 <form th:action="@{/admin/tools/team-cards/generate/{id}(id=${cs.seasonTeam().id})}" method="post" data-generate-cards th:attr="data-generation-message=|Generating the card for ${cs.seasonTeam().team.shortName}. This may take a moment.|">
                     <button type="submit" class="btn btn-secondary btn-sm" th:text="${cs.exists() ? 'Regenerate' : 'Generate'}" th:attr="aria-label=|${cs.exists() ? 'Regenerate' : 'Generate'} card for ${cs.seasonTeam().team.shortName}|"></button>

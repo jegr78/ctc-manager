@@ -38,6 +38,7 @@ import org.ctc.domain.service.PowerRankingService;
 import org.ctc.domain.service.SeasonPhaseService;
 import org.ctc.domain.service.StandingsService;
 import org.ctc.domain.service.StandingsService.TeamStanding;
+import org.ctc.domain.service.TeamCardFiles;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -55,11 +56,14 @@ public class TeamCardService implements TemplateManageable {
 
 	private static final String FONT_CLASSPATH = "static/admin/fonts/ConthraxSb.woff2";
 	private static final String DEFAULT_TEMPLATE = "templates/admin/team-card-render.html";
+	private static final String CTC_LOGO_CLASSPATH = "static/admin/img/ctc-logo-white.png";
 	private static final String CUSTOM_TEMPLATE_FILE = "team-card-template.html";
 
 	private static final java.util.regex.Pattern HEX_COLOR = java.util.regex.Pattern.compile("(?i)#[0-9a-f]{6}");
 	private static final double ACCENT_VISIBILITY_FLOOR = 28;
 	private static final double DARK_TEXT_THRESHOLD = 140;
+	private static final double READABLE_ON_BLACK = 60;
+	private static final String DEFAULT_PRIMARY = "#333333";
 
 	private final TemplateEngine templateEngine;
 	private final StandingsService standingsService;
@@ -244,26 +248,41 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	public String generateCard(SeasonTeam seasonTeam) throws IOException {
-		String html = currentCardHtml(seasonTeam);
-
-		Path outputFile = cardFile(seasonTeam);
-		// NP: uploadDir is an absolute configured path; storagePath is always non-empty —
-		// outputFile is never a root path, so getParent() is guaranteed non-null.
-		// See config/spotbugs-exclude.xml TeamCardService NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE entry.
-		Files.createDirectories(outputFile.getParent());
-
-		SandboxedHtmlRenderer.replace(outputFile, rendered(html));
-
-		log.info("Generated team card: {}", outputFile);
+		store(cardFile(seasonTeam), rendered(currentCardHtml(seasonTeam)));
+		log.info("Generated team card of season team {}", seasonTeam.getId());
 		return getCardPath(seasonTeam);
+	}
+
+	/** Stores the card and, for {@code /stats team}, its design without name and figures; both are rendered before a file changes. */
+	public String generateWithStatsBackground(SeasonTeam seasonTeam) throws IOException {
+		byte[] card = rendered(currentCardHtml(seasonTeam));
+		byte[] background = hasStatsBackground(seasonTeam) ? rendered(statsBackgroundHtml(seasonTeam)) : null;
+		store(cardFile(seasonTeam), card);
+		if (background != null) store(statsBackgroundFile(seasonTeam), background);
+		log.info("Generated team card of season team {}", seasonTeam.getId());
+		return getCardPath(seasonTeam);
+	}
+
+	private static void store(Path file, byte[] png) throws IOException {
+		Files.createDirectories(file.resolveSibling(""));
+		SandboxedHtmlRenderer.replace(file, png);
+	}
+
+	private String statsBackgroundHtml(SeasonTeam seasonTeam) {
+		var ctx = new Context();
+		addDesign(ctx, seasonTeam);
+		String primary = Objects.requireNonNullElse(seasonTeam.getEffectivePrimaryColor(), DEFAULT_PRIMARY);
+		String accent = computeAccentVisColor(seasonTeam.getEffectiveAccentColor(), primary);
+		ctx.setVariable("primaryColor", primary);
+		ctx.setVariable("accentVisColor", perceivedBrightness255(accent) < READABLE_ON_BLACK ? "#ffffff" : accent);
+		ctx.setVariable("ctcLogoBase64", encodeResource(CTC_LOGO_CLASSPATH, "image/png"));
+		return templateEngine.process("admin/team-stats-card-render", ctx);
 	}
 
 	private String cardHtml(SeasonTeam seasonTeam, TeamStanding teamStanding, Integer rating, boolean bracket, Integer seed) throws IOException {
 		var team = seasonTeam.getTeam();
-		String logoBase64 = encodeLogoBase64(seasonTeam.getEffectiveLogoUrl());
-		String fontBase64 = encodeFontBase64();
-
 		var ctx = new Context();
+		addDesign(ctx, seasonTeam);
 		ctx.setVariable("teamName", team.getName());
 		ctx.setVariable("shortName", team.getShortName());
 		ctx.setVariable("rating", rating);
@@ -271,6 +290,10 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("record", teamStanding != null ? teamStanding.getMatchRecord() : "0 - 0 - 0");
 		ctx.setVariable("bracket", bracket);
 		ctx.setVariable("seed", seed);
+		return renderTemplate(ctx);
+	}
+
+	private void addDesign(Context ctx, SeasonTeam seasonTeam) {
 		String primaryColor = seasonTeam.getEffectivePrimaryColor();
 		String secondaryColor = seasonTeam.getEffectiveSecondaryColor();
 		String accentColor = seasonTeam.getEffectiveAccentColor();
@@ -281,16 +304,14 @@ public class TeamCardService implements TemplateManageable {
 		ctx.setVariable("gradientColor", computeGradientColor(primaryColor, secondaryColor, accentColor));
 		ctx.setVariable("accentVisColor", computeAccentVisColor(accentColor, primaryColor));
 		ctx.setVariable("onPrimaryColor", contrastColor(primaryColor));
-		ctx.setVariable("logoBase64", logoBase64);
-		ctx.setVariable("fontBase64", fontBase64);
-
-		return renderTemplate(ctx);
+		ctx.setVariable("logoBase64", encodeLogoBase64(seasonTeam.getEffectiveLogoUrl()));
+		ctx.setVariable("fontBase64", encodeResource(FONT_CLASSPATH, "font/woff2"));
 	}
 
 	public List<String> generateAllCards(Season season) throws IOException {
 		var paths = new ArrayList<String>();
 		for (var seasonTeam : teamsWithCard(season)) {
-			paths.add(generateCard(seasonTeam));
+			paths.add(generateWithStatsBackground(seasonTeam));
 		}
 		return paths;
 	}
@@ -306,8 +327,7 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	public String getCardPath(SeasonTeam seasonTeam) {
-		return "/uploads/team-cards/" + seasonTeam.getSeason().getId() + "/"
-				+ fileName(seasonTeam) + ".png";
+		return "/uploads/" + TeamCardFiles.card(seasonTeam);
 	}
 
 	public boolean cardExists(SeasonTeam seasonTeam) {
@@ -315,21 +335,22 @@ public class TeamCardService implements TemplateManageable {
 	}
 
 	Path cardFile(SeasonTeam seasonTeam) {
-		return uploadDir.resolve(getCardStoragePath(seasonTeam));
+		return uploadDir.resolve(TeamCardFiles.card(seasonTeam));
 	}
 
-	private String getCardStoragePath(SeasonTeam seasonTeam) {
-		return "team-cards/" + seasonTeam.getSeason().getId() + "/"
-				+ fileName(seasonTeam) + ".png";
+	Path statsBackgroundFile(SeasonTeam seasonTeam) {
+		return uploadDir.resolve(TeamCardFiles.statsBackground(seasonTeam));
 	}
 
-	/** The short name of the team without characters that a path or a download header could misread. */
-	public static String fileName(SeasonTeam seasonTeam) {
-		return sanitizeFilename(seasonTeam.getTeam().getShortName());
+	/** Whether {@code /stats team} has to answer without a card until the team's card is generated again. */
+	public boolean lacksStatsBackground(SeasonTeam seasonTeam) {
+		return hasStatsBackground(seasonTeam) && !Files.exists(statsBackgroundFile(seasonTeam));
 	}
 
-	private static String sanitizeFilename(String name) {
-		return name.replaceAll("[^a-zA-Z0-9._-]", "_");
+	/** Not a replaced team or the parent of a sub-team that takes part, because its file name can be that of the other one. */
+	private static boolean hasStatsBackground(SeasonTeam seasonTeam) {
+		return !seasonTeam.isReplaced() && teamsWithCard(seasonTeam.getSeason()).stream()
+				.anyMatch(entry -> entry.getId().equals(seasonTeam.getId()));
 	}
 
 	String computeGradientColor(String primary, String secondary, String accent) {
@@ -395,17 +416,16 @@ public class TeamCardService implements TemplateManageable {
 		return null;
 	}
 
-	private String encodeFontBase64() {
+	private String encodeResource(String classpath, String mediaType) {
 		try {
-			var resource = new ClassPathResource(FONT_CLASSPATH);
+			var resource = new ClassPathResource(classpath);
 			if (resource.exists()) {
 				try (var is = resource.getInputStream()) {
-					byte[] bytes = is.readAllBytes();
-					return "data:font/woff2;base64," + Base64.getEncoder().encodeToString(bytes);
+					return "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(is.readAllBytes());
 				}
 			}
 		} catch (IOException e) {
-			log.warn("Failed to encode font", e);
+			log.warn("Failed to encode {}", classpath, e);
 		}
 		return null;
 	}
@@ -470,7 +490,7 @@ public class TeamCardService implements TemplateManageable {
 
 	/** The last rendered cards by the hash of their complete HTML, because every graphic of a matchday shows the same ones. */
 	private static final class RenderedCards {
-		private static final int LIMIT = 24;
+		private static final int LIMIT = 48;
 		private final Map<String, byte[]> images = new LinkedHashMap<>(LIMIT, 0.75f, true) {
 			@Override
 			protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {

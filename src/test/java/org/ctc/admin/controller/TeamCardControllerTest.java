@@ -129,7 +129,7 @@ class TeamCardControllerTest {
 		season.addTeam(team);
 		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).orElseThrow();
 
-		when(teamCardService.generateCard(any(SeasonTeam.class))).thenReturn("/uploads/team-cards/test.png");
+		when(teamCardService.generateWithStatsBackground(any(SeasonTeam.class))).thenReturn("/uploads/team-cards/test.png");
 
 		// when
 		mockMvc.perform(post("/admin/tools/team-cards/generate/" + seasonTeam.getId()))
@@ -138,7 +138,27 @@ class TeamCardControllerTest {
 				.andExpect(redirectedUrl("/admin/tools/team-cards?seasonId=" + season.getId()))
 				.andExpect(flash().attributeExists("successMessage"));
 
-		verify(teamCardService).generateCard(any(SeasonTeam.class));
+		verify(teamCardService).generateWithStatsBackground(any(SeasonTeam.class));
+	}
+
+	@Test
+	void givenTeamsWithoutBackground_whenOpeningThePage_thenItSaysHowMany() throws Exception {
+		// given
+		var season = testHelper.createSeason("Test_TC_Bg Season");
+		var with = testHelper.createTeam("TC Bg Team", "TCB");
+		var without = testHelper.createTeam("TC No Bg Team", "TCN");
+		season.addTeam(with);
+		season.addTeam(without);
+		var lacking = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), without.getId()).orElseThrow();
+		when(teamCardService.lacksStatsBackground(any(SeasonTeam.class))).thenAnswer(call -> call.<SeasonTeam>getArgument(0).getId().equals(lacking.getId()));
+
+		// when
+		var page = mockMvc.perform(get("/admin/tools/team-cards").param("seasonId", season.getId().toString()))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+		// then
+		assertThat(page).contains("1 team has no background for /stats team yet. Run Generate All once for this season.");
+		assertThat(page.split("No background for /stats team", -1)).as("only the team without one says it").hasSize(2);
 	}
 
 	@Test
@@ -149,7 +169,7 @@ class TeamCardControllerTest {
 		season.addTeam(team);
 		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).orElseThrow();
 
-		when(teamCardService.generateCard(any(SeasonTeam.class)))
+		when(teamCardService.generateWithStatsBackground(any(SeasonTeam.class)))
 				.thenThrow(new IOException("Playwright not available"));
 
 		// when
@@ -233,7 +253,7 @@ class TeamCardControllerTest {
 		season.addTeam(team);
 		var seasonTeam = seasonTeamRepository.findBySeasonIdAndTeamId(season.getId(), team.getId()).orElseThrow();
 
-		when(teamCardService.generateCard(any(SeasonTeam.class)))
+		when(teamCardService.generateWithStatsBackground(any(SeasonTeam.class)))
 				.thenThrow(new RuntimeException("Playwright failure"));
 
 		// when

@@ -1,7 +1,6 @@
 # Team stats card for /stats team
 
-Status: design of the card and the stored background approved by the owner on 2027-01-01. This text waits for approval.
-Points marked "call" are mine.
+Status: approved by the owner on 2027-01-01, including the points marked "call".
 
 ## Intent
 
@@ -66,6 +65,7 @@ glow, CTC logo, "TEAM STATS", empty name bar in the team colour, boxes and label
   deleted. The ZIP download stays as it is.
 - "Generate All" takes about twice as long, since every card needs two renderings.
 - The Team Cards page names teams whose background is missing, so the owner sees which seasons need "Generate All" (call).
+- Replacing a team deletes its background, because the successor can have the same file name. The page then asks for a new one.
 - Backups hold neither cards nor backgrounds. After a restore both are generated again.
 
 ## Which background

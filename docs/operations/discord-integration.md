@@ -175,15 +175,21 @@ The notice to management holds the team, the season, the number of changes and o
 `/stats` and `/teamcard` answer everyone in every channel. Set `DISCORD_STATS_ENABLED=true`, then press "Register /stats for
 this guild" and "Register /teamcard for this guild" on the private picks page.
 
-The bot sends the stored Team Cards and never draws one itself:
+`/teamcard` sends the stored Team Card, with the figures of its last generation:
 
 - Generate the cards of the active season on the Team Cards page after each matchday, once the ratings are updated.
 - Generate those of each archived season once with "Generate All".
 
 The answer names date and season of the card. Until a new season has cards, `/teamcard` shows the one of the season before.
-A team without any card is missing from the suggestions of `/teamcard`, and `/stats team` answers with text only.
+A team without any card is missing from the suggestions.
 
-A backup of CTC Manager holds no Team Cards. After a restore generate them again, season by season.
+`/stats team` writes the current figures onto a background in the design of the season. "Generate" and "Generate All" store it
+together with the Team Card, so each season needs it once, and again after a change of logo or colors or after a team was replaced. Figures never need
+a new one. Alltime shows the design of the team's newest season. Figures of a sub-team count for its parent there, so name
+and design are those of the parent. Without a background the answer is text only. The Team Cards page names the teams that
+lack one. After the update to the first release with this card, run "Generate All" once for every season.
+
+A backup of CTC Manager holds neither Team Cards nor backgrounds. After a restore generate them again, season by season.
 
 Each member gets one answer every ten seconds and one visible share a minute, both commands together. After a request that
 found nothing the next one waits two seconds.
